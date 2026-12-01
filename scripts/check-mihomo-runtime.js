@@ -178,7 +178,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       { name: 'unmatched-test-node', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' }
     ] } } });
     // Keep every generated rule before GEOIP,CN and inject IP-CIDR into every Blackmatrix classical provider
-    // so any missing no-resolve on LAN/Apple/Microsoft/GitHub/Telegram/Twitter/Instagram/TikTok/YouTube/Google/Adult/China triggers DNS.
+    // so any missing no-resolve on LAN/Apple/Microsoft/GitHub/Telegram/Twitter/Instagram/TikTok/YouTube/Netflix/Google/Adult/China triggers DNS.
     for (const [name, provider] of Object.entries(output['rule-providers'])) {
       output['rule-providers'][name] = {
         type: 'inline',
@@ -255,6 +255,8 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         };
       } else if (name === 'Twitter') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,x.com'] };
+      } else if (name === 'Netflix') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,netflix.com', 'DOMAIN-SUFFIX,nflxvideo.net'] };
       } else if (name === 'Google') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,googleapis.com', 'DOMAIN-SUFFIX,google.com'] };
       } else {
@@ -290,9 +292,14 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     }
     assert(routeReady, 'Mihomo routing API did not become ready');
 
+    // Verify 🎬 Netflix defaults to 🇸🇬 新加坡 before pinning distinct regions across groups.
+    const defaultNetflixTag = await sendProxyRequest(routeProxyPort, 'http://netflix.com/', 'netflix.com');
+    assert(defaultNetflixTag === 'SG', `Mihomo routing mismatch for Netflix default exit (netflix.com): expected SG, got ${defaultNetflixTag}`);
+
     // Pin distinct regions on non-AI groups so each policy decision produces a distinct tag.
     for (const [groupName, target] of [
       ['💻 开发工具', '🏝️ 台湾'],
+      ['🎬 Netflix', '🇺🇸 美国'],
       ['🔎 Google', '🇯🇵 日本'],
       ['📱 社交媒体', '🇯🇵 日本'],
       ['🔞 NSFW', '🇺🇸 美国']
@@ -310,6 +317,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://chatgpt-async-webps-prod-eastus.webpubsub.azure.com/', 'chatgpt-async-webps-prod-eastus.webpubsub.azure.com', 'SG', 'OpenAI WebPubSub DOMAIN-WILDCARD'],
       ['http://grok.x.com/', 'grok.x.com', 'SG', 'Grok x.com precedes Twitter'],
       ['http://x.com/', 'x.com', 'JP', 'Twitter x.com remains social media'],
+      ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via Netflix group'],
       ['http://jnn-pa.googleapis.com/', 'jnn-pa.googleapis.com', 'JP', 'Shared Google BotGuard stays on Google'],
       ['http://waa-pa.clients6.google.com/', 'waa-pa.clients6.google.com', 'JP', 'Shared Google WAA stays on Google'],
       ['http://r.jina.ai/', 'r.jina.ai', 'SG', 'Jina migrated AI search routes to AI'],
@@ -324,7 +332,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const actualTag = await sendProxyRequest(routeProxyPort, url, host);
       assert(actualTag === expectedTag, `Mihomo routing mismatch for ${desc} (${host}): expected ${expectedTag}, got ${actualTag}`);
     }
-    console.log('PASS: Mihomo runtime matches DOMAIN-WILDCARD, AI, Google, Direct and Adult.list rules accurately');
+    console.log('PASS: Mihomo runtime matches DOMAIN-WILDCARD, AI, Netflix, Google, Direct and Adult.list rules accurately');
   } catch (error) {
     console.error(logs);
     throw error;

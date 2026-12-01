@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.7.40
+ * 版本：v2.7.41
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -14,7 +14,7 @@
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.7.40';
+  const scriptVersion = 'v2.7.41';
   const logPrefix = '[shadowrocket-rule]';
   // 兼容无 console 或缺少对应日志级别方法（如部分沙箱/旧内核）的运行环境
   const writeLog = (level, message) => {
@@ -118,6 +118,7 @@ function main(config) {
     { name: '🪟 Microsoft', type: 'select', proxies: ['DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
     { name: '📱 社交媒体', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '▶️ YouTube', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
+    { name: '🎬 Netflix', type: 'select', proxies: ['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
     { name: '✈️ Telegram', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '🔞 NSFW', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '🐟 漏网之鱼', type: 'select', proxies: ['🚀 默认代理', 'DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
@@ -138,10 +139,10 @@ function main(config) {
 
   const blackmatrix = 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule';
   // 生成 blackmatrix7 经典混合规则集（含域名与 IP-CIDR，每日更新，通过默认代理拉取）
-  const classicalProvider = (name) => ({
+  const classicalProvider = (name, fileName = name) => ({
     type: 'http', behavior: 'classical', format: 'yaml',
-    url: `${blackmatrix}/Clash/${name}/${name}.yaml`,
-    path: `./rule_providers/${name}.yaml`, interval: 86400, proxy: '🚀 默认代理'
+    url: `${blackmatrix}/Clash/${name}/${fileName}.yaml`,
+    path: `./rule_providers/${fileName}.yaml`, interval: 86400, proxy: '🚀 默认代理'
   });
   // 生成 blackmatrix7 纯域名规则集（对应 Shadowrocket 的 DOMAIN-SET）
   const domainProvider = (name) => ({
@@ -162,6 +163,8 @@ function main(config) {
     Instagram: classicalProvider('Instagram'),
     TikTok: classicalProvider('TikTok'),
     YouTube: classicalProvider('YouTube'),
+    // 上游 Clash/Netflix/Netflix.yaml 不含 IP 段；改用 Netflix_Classical.yaml 与小火箭 Netflix.list 保持一致
+    Netflix: classicalProvider('Netflix', 'Netflix_Classical'),
     Google: classicalProvider('Google'),
     // 本仓库自维护的 NSFW 文本格式规则列表
     Adult: {
@@ -624,7 +627,7 @@ function main(config) {
     'RULE-SET,Telegram,✈️ Telegram,no-resolve',
     'DOMAIN-SUFFIX,bytedance.com,DIRECT','DOMAIN-SUFFIX,bytedance.net,DIRECT',
     // 社交媒体、流媒体与 Google 搜索
-    'RULE-SET,Twitter,📱 社交媒体,no-resolve','RULE-SET,Instagram,📱 社交媒体,no-resolve','RULE-SET,TikTok,📱 社交媒体,no-resolve','RULE-SET,YouTube,▶️ YouTube,no-resolve','RULE-SET,Google,🔎 Google,no-resolve',
+    'RULE-SET,Twitter,📱 社交媒体,no-resolve','RULE-SET,Instagram,📱 社交媒体,no-resolve','RULE-SET,TikTok,📱 社交媒体,no-resolve','RULE-SET,YouTube,▶️ YouTube,no-resolve','RULE-SET,Netflix,🎬 Netflix,no-resolve','RULE-SET,Google,🔎 Google,no-resolve',
     // NSFW 内容分流
     'RULE-SET,Adult,🔞 NSFW,no-resolve',
     // 中国大陆规则集、境内 IP 直连及最终兜底策略

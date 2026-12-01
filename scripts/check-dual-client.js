@@ -32,14 +32,14 @@ const clash=context.main({proxies:[
 ]});
 const clashGroups=new Map(clash['proxy-groups'].map(g=>[g.name,g]));
 
-const expectedOrder=['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
+const expectedOrder=['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
 assert(JSON.stringify([...shadowGroups.keys()])===JSON.stringify(expectedOrder),'Shadowrocket display order drift');
 assert(JSON.stringify([...clashGroups.keys()])===JSON.stringify(expectedOrder),'Clash display order drift');
 assert(!shadowGroups.has('🛑 广告拦截')&&!clashGroups.has('🛑 广告拦截'),'legacy Advertising group must be absent in both clients');
 assert(!shadowGroups.has('🧩 自定义')&&!clashGroups.has('🧩 自定义'),'removed Custom group must be absent in both clients');
 assert(!clash['rule-providers'].Advertising&&!clash['rule-providers'].Advertising_Domain,'Clash Advertising providers must be absent');
 
-const parityGroups=['🚀 默认代理','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
+const parityGroups=['🚀 默认代理','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
 for(const name of parityGroups){
   assert(shadowGroups.has(name),'Shadowrocket missing parity group: '+name);
   assert(clashGroups.has(name),'Clash missing parity group: '+name);
@@ -47,6 +47,11 @@ for(const name of parityGroups){
 }
 
 assert(!clash['rule-providers'].Custom,'removed Clash Custom rule-provider must be absent');
+assert(clash['rule-providers'].Netflix,'Clash Netflix rule-provider missing');
+assert(clash['rule-providers'].Netflix.behavior==='classical','Clash Netflix provider behavior drift');
+assert(clash['rule-providers'].Netflix.format==='yaml','Clash Netflix provider format drift');
+assert(clash['rule-providers'].Netflix.url.endsWith('/Clash/Netflix/Netflix_Classical.yaml'),'Clash Netflix provider source drift');
+assert(clash['rule-providers'].Netflix.path==='./rule_providers/Netflix_Classical.yaml','Clash Netflix provider path drift');
 assert(clash['rule-providers'].Adult,'Clash Adult rule-provider missing');
 assert(clash['rule-providers'].Adult.url.endsWith('/Adult.list'),'Clash Adult provider URL drift');
 assert(clash['rule-providers'].Adult.path==='./rule_providers/Adult.list','Clash Adult provider path drift');
@@ -132,6 +137,7 @@ const expectedShadowNonAi=[
   `RULE-SET,${bmShadow}/Instagram/Instagram.list,📱 社交媒体`,
   `RULE-SET,${bmShadow}/TikTok/TikTok.list,📱 社交媒体`,
   `RULE-SET,${bmShadow}/YouTube/YouTube.list,▶️ YouTube`,
+  `RULE-SET,${bmShadow}/Netflix/Netflix.list,🎬 Netflix`,
   `RULE-SET,${bmShadow}/Google/Google.list,🔎 Google`,
   shadowAdult,
   `RULE-SET,${bmShadow}/China/China.list,DIRECT`,
@@ -172,6 +178,7 @@ const expectedClashNonAi=[
   'RULE-SET,Instagram,📱 社交媒体,no-resolve',
   'RULE-SET,TikTok,📱 社交媒体,no-resolve',
   'RULE-SET,YouTube,▶️ YouTube,no-resolve',
+  'RULE-SET,Netflix,🎬 Netflix,no-resolve',
   'RULE-SET,Google,🔎 Google,no-resolve',
   clashAdult,
   'RULE-SET,China,DIRECT,no-resolve',

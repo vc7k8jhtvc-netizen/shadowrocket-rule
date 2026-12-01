@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2026-12-01
+
+- 内部版本升至 `v2.7.41`：
+  - Shadowrocket 与 Clash 双端新增“🎬 Netflix”策略组（当前共 18 个策略组、Clash 端 15 个规则集），位于“▶️ YouTube”之后，独立默认出口为“🇸🇬 新加坡”，候选为新加坡、香港、台湾、日本、美国、“🚀 默认代理”与“👆 手动选择”。
+  - 双端接入 blackmatrix7 上游 Netflix 规则集，规则位于 YouTube 之后、Google 之前：Shadowrocket 使用 `Shadowrocket/Netflix/Netflix.list`，Clash 使用含域名与 IP 段的 `Clash/Netflix/Netflix_Classical.yaml`（上游 `Clash/Netflix/Netflix.yaml` 不含 IP-CIDR）并附加 `,no-resolve`，保持双端语义一致且不触发 `GEOIP` 前提前 DNS 解析；自动纳入外部依赖巡检。
+  - 同步更新全套静态校验器、双端一致性校验、Mihomo 运行时路由测试（覆盖默认新加坡出口与策略组切换）、LF/CRLF 负例回归以及 `README.md`、`EXPERIENCE.md`。
+
 ## 2026-11-27
 
 - 内部版本升至 `v2.7.40`：

@@ -8,7 +8,7 @@ vm.createContext(context);vm.runInContext(source,context,{filename:scriptPath});
 if(typeof context.main!=='function')throw new Error('main(config) is missing');
 const assert=(c,m)=>{if(!c)throw new Error(m);};
 const group=(config,name)=>config['proxy-groups'].find(item=>item.name===name);
-const expectedOrder=['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
+const expectedOrder=['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
 
 const directInput={dns:{enable:false,marker:'subscription-dns'},hosts:{'subscription.example':'192.0.2.1'},ipv6:true,proxies:[
 {name:'Hong Kong | HK-01',type:'ss',server:'127.0.0.1',port:8388,cipher:'aes-128-gcm',password:'test-only'},
@@ -20,10 +20,12 @@ const direct=context.main(JSON.parse(JSON.stringify(directInput)));
 assert(JSON.stringify(direct['proxy-groups'].map(item=>item.name))===JSON.stringify(expectedOrder),'proxy group display order');
 assert(!group(direct,'🛑 广告拦截'),'legacy Advertising group must be absent');
 assert(group(direct,'🤖 AI').proxies[0]==='🇸🇬 新加坡','AI default');
+assert(group(direct,'🎬 Netflix').proxies[0]==='🇸🇬 新加坡','Netflix default');
+assert(JSON.stringify(group(direct,'🎬 Netflix').proxies)===JSON.stringify(['🇸🇬 新加坡','🇭🇰 香港','🏝️ 台湾','🇯🇵 日本','🇺🇸 美国','🚀 默认代理','👆 手动选择']),'Netflix group options');
 assert(!group(direct,'🧩 自定义'),'removed Custom group must be absent');
 assert(!group(direct,'💻 GitHub'),'renamed GitHub group must be absent');
 assert(JSON.stringify(group(direct,'🔞 NSFW').proxies)===JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']),'NSFW group options');
-const fullChoiceGroups=['🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
+const fullChoiceGroups=['🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
 for(const name of fullChoiceGroups){
   for(const choice of ['🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']){
     assert(group(direct,name).proxies.includes(choice),name+' missing shared routing choice: '+choice);
@@ -40,6 +42,11 @@ assert(direct.profile&&direct.profile['store-selected'],'must persist selection'
 assert(!direct['rule-providers'].Advertising&&!direct['rule-providers'].Advertising_Domain,'legacy Advertising providers must be absent');
 assert(!direct.rules.some(rule=>/Advertising|广告拦截/.test(rule)),'legacy Advertising rules must be absent');
 assert(!('Custom' in direct['rule-providers']),'removed Custom provider must be absent');
+assert(direct['rule-providers'].Netflix,'Netflix provider missing');
+assert(direct['rule-providers'].Netflix.behavior==='classical','Netflix provider behavior');
+assert(direct['rule-providers'].Netflix.format==='yaml','Netflix provider format');
+assert(direct['rule-providers'].Netflix.url.endsWith('/Clash/Netflix/Netflix_Classical.yaml'),'Netflix provider source');
+assert(direct['rule-providers'].Netflix.path==='./rule_providers/Netflix_Classical.yaml','Netflix provider path');
 assert(direct['rule-providers'].Adult,'Adult provider missing');
 assert(direct['rule-providers'].Adult.behavior==='classical','Adult provider behavior');
 assert(direct['rule-providers'].Adult.format==='text','Adult provider format');
@@ -49,14 +56,17 @@ assert(!('OpenAI_Voice' in direct['rule-providers']),'removed OpenAI_Voice provi
 assert(!('Global' in direct['rule-providers']),'old Global provider must be absent');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,Global,')),'old Global rule must be absent');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,Custom,')),'removed Custom rule must be absent');
+assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix,no-resolve'),'Netflix routing rule missing');
 assert(direct.rules.includes('RULE-SET,Adult,🔞 NSFW,no-resolve'),'Adult routing rule missing');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,OpenAI_Voice,')),'removed OpenAI_Voice rule must be absent');
 assert(direct.rules[direct.rules.length-1]==='MATCH,🐟 漏网之鱼','MATCH must route to fallback');
 
+const youtubeIndex=direct.rules.indexOf('RULE-SET,YouTube,▶️ YouTube,no-resolve');
+const netflixIndex=direct.rules.indexOf('RULE-SET,Netflix,🎬 Netflix,no-resolve');
 const googleIndex=direct.rules.indexOf('RULE-SET,Google,🔎 Google,no-resolve');
 const adultIndex=direct.rules.indexOf('RULE-SET,Adult,🔞 NSFW,no-resolve');
 const chinaIndex=direct.rules.indexOf('RULE-SET,China,DIRECT,no-resolve');
-assert(googleIndex>0&&googleIndex<adultIndex&&adultIndex<chinaIndex,'Google/Adult/China order');
+assert(youtubeIndex>0&&youtubeIndex<netflixIndex&&netflixIndex<googleIndex&&googleIndex<adultIndex&&adultIndex<chinaIndex,'YouTube/Netflix/Google/Adult/China order');
 
 assert(group(direct,'🇺🇸 美国').proxies.includes('United States | US-01'),'US node matching');
 assert(!group(direct,'👆 手动选择').proxies.includes('🇺🇸 US-EXTRA'),'all-node filter');
@@ -77,6 +87,7 @@ const classicalNoResolveRules=[
   'RULE-SET,Instagram,📱 社交媒体,no-resolve',
   'RULE-SET,TikTok,📱 社交媒体,no-resolve',
   'RULE-SET,YouTube,▶️ YouTube,no-resolve',
+  'RULE-SET,Netflix,🎬 Netflix,no-resolve',
   'RULE-SET,Google,🔎 Google,no-resolve',
   'RULE-SET,Adult,🔞 NSFW,no-resolve',
   'RULE-SET,China,DIRECT,no-resolve'
