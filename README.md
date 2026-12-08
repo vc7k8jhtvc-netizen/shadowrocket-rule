@@ -1,6 +1,6 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.41`。本版本在 Shadowrocket 与 Clash 双端新增 `🎬 Netflix` 分组（位于 `▶️ YouTube` 后，独立默认走 `🇸🇬 新加坡`，可选香港/台湾/日本/美国/`🚀 默认代理`/`👆 手动选择`），并接入 blackmatrix7 上游规则集（Shadowrocket 使用 `Netflix.list`，Clash 使用含 IP 段的 `Netflix_Classical.yaml` 并附加 `no-resolve`）。**
+适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.42`。本版本在 Shadowrocket 与 Clash 双端新增 `📺 Apple TV` 分组（位于 `🎬 Netflix` 后，默认走 `🚀 默认代理`，可选香港/台湾/新加坡/日本/美国/`👆 手动选择`），并接入 blackmatrix7 上游规则集（Shadowrocket 使用 `AppleTV.list`，Clash 使用 `AppleTV.yaml` 并附加 `no-resolve`），规则置于 `🍎 Apple` 前以避免被 `Apple_Domain` 提前截走直连。**
 
 ## Shadowrocket
 
@@ -36,7 +36,7 @@ Shadowrocket 客户端：上游最新版为 `2.2.93`（2026-10-29）。该版本
 | 🤖 AI（ChatGPT / Gemini / Grok / Claude / Canva / Exa / Tavily / Jina / Supabase / Hugging Face） | 🇸🇬 新加坡 |
 | 🎬 Netflix | 🇸🇬 新加坡 |
 | 🍎 Apple、🪟 Microsoft、DeepSeek、Canva 可画（中国大陆） | DIRECT |
-| 🔎 Google、💻 开发工具、📱 社交媒体、▶️ YouTube、✈️ Telegram、🔞 NSFW | 🚀 默认代理 |
+| 🔎 Google、💻 开发工具、📱 社交媒体、▶️ YouTube、📺 Apple TV、✈️ Telegram、🔞 NSFW | 🚀 默认代理 |
 | 🐟 漏网之鱼 | 🚀 默认代理；可切换 DIRECT / 👆 手动选择等 |
 
 ChatGPT 手工规则只强制 OpenAI 自有域名和实例专属主机进入“🤖 AI”。OpenAI 官方网络文档列出的 WorkOS、Intercom、Stripe、Cloudflare、Apple、Datadog 等共享依赖仍可能被 ChatGPT 使用，但本项目不再将这些共享主机全局绑定到 AI 出口；它们继续按后续业务/中国/兜底规则处理，避免影响其他应用。`a6api.vip` / `a6api.com` 是本人使用的第三方 AI 中转，不属于 OpenAI 官方域名，作为显式声明的个人例外固定进入“🤖 AI”，并由 `check-routing-hardening.js` 锁定；个人中转范围除这两条外不得扩大，其他服务按各自专项规则处理。
@@ -73,9 +73,9 @@ IP-CIDR,::/0,🐟 漏网之鱼,no-resolve
 
 Clash Verge Rev 的运行模式由应用设置控制；请在客户端设置中选择“规则”。扩展脚本不强制改写 `mode`，并在启动日志中打印当前脚本版本号便于排障核对。
 
-Clash 扩展脚本与小火箭同步业务组、OpenAI / Claude / Gemini / Grok / Canva 等 AI 规则、`💻 开发工具`（GitHub + 13 条内联开发与资料域名）、`🎬 Netflix`（上游 `Netflix_Classical.yaml`，含域名与 IP 段，与小火箭 `Netflix.list` 保持一致）、`Adult`（“🔞 NSFW”）及中国直连语义。Apple 与中国域名 Provider 统一使用上游 Clash 专用 `Apple_Domain.yaml` / `China_Domain.yaml`（`+.` 语法，确保根域名与子域名同时命中），`GEOIP,CN,DIRECT` 之前的古典规则集（含 `Netflix` 与 `Adult`）均附加 `no-resolve` 避免提前 DNS 解析，`GEOIP,CN,DIRECT` 本身不带 `no-resolve`；空地区池无论来自静态 `proxies` 还是 `proxy-providers` 均以 `REJECT` 失败关闭，避免跨区静默回退；保留原订阅 DNS、hosts、IPv6 及节点参数。旧 Advertising 规则与缓存需要由客户端按实际配置清理。
+Clash 扩展脚本与小火箭同步业务组、OpenAI / Claude / Gemini / Grok / Canva 等 AI 规则、`💻 开发工具`（GitHub + 13 条内联开发与资料域名）、`📺 Apple TV`（上游 `AppleTV.yaml`，置于 `Apple` 之前避免被 `Apple_Domain` 提前截走直连）、`🎬 Netflix`（上游 `Netflix_Classical.yaml`，含域名与 IP 段，与小火箭 `Netflix.list` 保持一致）、`Adult`（“🔞 NSFW”）及中国直连语义。Apple 与中国域名 Provider 统一使用上游 Clash 专用 `Apple_Domain.yaml` / `China_Domain.yaml`（`+.` 语法，确保根域名与子域名同时命中），`GEOIP,CN,DIRECT` 之前的古典规则集（含 `AppleTV`、`Netflix` 与 `Adult`）均附加 `no-resolve` 避免提前 DNS 解析，`GEOIP,CN,DIRECT` 本身不带 `no-resolve`；空地区池无论来自静态 `proxies` 还是 `proxy-providers` 均以 `REJECT` 失败关闭，避免跨区静默回退；保留原订阅 DNS、hosts、IPv6 及节点参数。旧 Advertising 规则与缓存需要由客户端按实际配置清理。
 
-订阅节点的 `dialer-proxy`、被保留策略组自身的 `dialer-proxy` / `empty-fallback`、Provider 下载策略、`ntp.dialer-proxy`、`listeners` / `tunnels` 出口策略、DNS 服务器 `#策略组` 标签以及 DNS `rule-set:` 引用（含 `geosite:...,rule-set:...`、`rule-set:...,domain` 等混合 `nameserver-policy` 键及 `fake-ip-filter-mode: rule` 下的 `RULE-SET,<名称>,fake-ip|real-ip`）所需依赖会单独保留；注意全部 15 个规则集均通过“🚀 默认代理”下载，若“🇭🇰 香港”空池触发 `REJECT`，请先将“🚀 默认代理”切换至其他有节点的地区以刷新规则集。Mihomo 保留的 DNS `#RULES` 标签原样透传（`#网卡名` 因静态阶段无法与拼错的策略名区分，统一 fail-closed 拒绝）；依赖组显示为 `__subscription_group_*`，依赖规则集使用 `__subscription_rule_*` 名称并自动隔离冲突的缓存 `path`（含 Windows 反斜杠与大小写规范化），避免与业务配置重名。DNS 中对应引用会同步更新；YAML 空键（`null`）的 `proxies` / `ntp` / `listeners` / `tunnels` 按未配置处理；原订阅中未被使用的策略组、规则集及孤立 `sub-rules` 会被移除（若 `listeners` 引用了 `sub-rules` 则直接拒绝）。无效节点/策略组对象（含非数组 `proxies` 或非对象 providers / `ntp`）、重复节点名、节点名与项目策略组冲突、缺失策略引用及缺失 proxy-provider 会在写回配置前直接拒绝，避免生成半有效配置。
+订阅节点的 `dialer-proxy`、被保留策略组自身的 `dialer-proxy` / `empty-fallback`、Provider 下载策略、`ntp.dialer-proxy`、`listeners` / `tunnels` 出口策略、DNS 服务器 `#策略组` 标签以及 DNS `rule-set:` 引用（含 `geosite:...,rule-set:...`、`rule-set:...,domain` 等混合 `nameserver-policy` 键及 `fake-ip-filter-mode: rule` 下的 `RULE-SET,<名称>,fake-ip|real-ip`）所需依赖会单独保留；注意全部 16 个规则集均通过“🚀 默认代理”下载，若“🇭🇰 香港”空池触发 `REJECT`，请先将“🚀 默认代理”切换至其他有节点的地区以刷新规则集。Mihomo 保留的 DNS `#RULES` 标签原样透传（`#网卡名` 因静态阶段无法与拼错的策略名区分，统一 fail-closed 拒绝）；依赖组显示为 `__subscription_group_*`，依赖规则集使用 `__subscription_rule_*` 名称并自动隔离冲突的缓存 `path`（含 Windows 反斜杠与大小写规范化），避免与业务配置重名。DNS 中对应引用会同步更新；YAML 空键（`null`）的 `proxies` / `ntp` / `listeners` / `tunnels` 按未配置处理；原订阅中未被使用的策略组、规则集及孤立 `sub-rules` 会被移除（若 `listeners` 引用了 `sub-rules` 则直接拒绝）。无效节点/策略组对象（含非数组 `proxies` 或非对象 providers / `ntp`）、重复节点名、节点名与项目策略组冲突、缺失策略引用及缺失 proxy-provider 会在写回配置前直接拒绝，避免生成半有效配置。
 
 **客户端版本基线：Clash Verge Rev `v2.5.10` 正式版已完成客户端版本验证（2026-11-08），内置 Mihomo 内核 `v1.19.33` 与项目 CI 基线一致；该结论同时覆盖 v2.7.23 / v2.7.24 的路由与校验改动。`v2.5.8` 保留为 v2.7.22 及此前配置的历史验证基线。**
 
@@ -109,13 +109,14 @@ Windows 覆盖安装前仍需先完全退出客户端。
 | jable.tv、missav.ws、asmr.one | 🔞 NSFW |
 | youtube.com | ▶️ YouTube |
 | netflix.com、nflxvideo.net、fast.com | 🎬 Netflix |
+| tv.apple.com、hls.itunes.apple.com、uts-api.itunes.apple.com、tv.applemusic.com | 📺 Apple TV |
 | github.com、docker.io、pypi.org、gitlab.com、stackoverflow.com、wikipedia.org、greasyfork.org | 💻 开发工具 |
 | bilibili.com | DIRECT（依赖上游中国规则） |
 | steampowered.com、其他未匹配域名 | 🐟 漏网之鱼 |
 
 2026-10-06 已完成 Claude 网页 / 应用 / API / Artifacts 分流与当时的 YouTube 专项增强设备核验。**v2.7.24 已于 2026-11-08 在 Clash Verge Rev `v2.5.10`（内置 Mihomo `v1.19.33`）上按上述样本完成设备端回归，结果正常；`a6api.vip` / `a6api.com` 按预期进入“🤖 AI”。** 该次回归同时关闭了 v2.7.23 遗留的验证欠账。YouTube 上游脚本现已自动跟随 `master`，后续上游发生行为变化时再重新验证。
 
-### 待实机核验清单（v2.7.25–v2.7.41）
+### 待实机核验清单（v2.7.25–v2.7.42）
 
 以下改动均已通过静态规则、双端一致性与离线/Mihomo 回归，但**尚未完成设备端连接日志核验**，建议在下次更新配置后按表一次性完成双端回归：
 
@@ -127,6 +128,7 @@ Windows 覆盖安装前仍需先完全退出客户端。
 | v2.7.35 | `Adult.list` 命中 `🔞 NSFW` | Shadowrocket + Clash |
 | v2.7.36–v2.7.40 | Claude/Grok 扩展域名与 `jina.ai` 生效；`docker.io` / `pypi.org` / `gitlab.com` / `stackoverflow.com` / `wikipedia.org` / `greasyfork.org` 命中 `💻 开发工具`；移除 OpenAI Voice、`Custom.list`、`cdn.auth0.com` 与 `jnn-pa` / `waa-pa` 后登录、YouTube 播放、Gemini 与兜底分流正常 | Shadowrocket + Clash |
 | v2.7.41 | `netflix.com` / `nflxvideo.net` / `fast.com` 命中 `🎬 Netflix` 且默认走 `🇸🇬 新加坡`（支持切换其他地区节点） | Shadowrocket + Clash |
+| v2.7.42 | `tv.apple.com` / `hls.itunes.apple.com` / `uts-api.itunes.apple.com` / `tv.applemusic.com` 命中 `📺 Apple TV`（默认走 `🚀 默认代理`，不被 `🍎 Apple` 的 `DIRECT` 截走），普通 `apple.com` 仍走 `🍎 Apple` | Shadowrocket + Clash |
 
 ## 维护
 

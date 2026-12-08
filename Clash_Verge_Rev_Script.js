@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.7.41
+ * 版本：v2.7.42
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -14,7 +14,7 @@
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.7.41';
+  const scriptVersion = 'v2.7.42';
   const logPrefix = '[shadowrocket-rule]';
   // 兼容无 console 或缺少对应日志级别方法（如部分沙箱/旧内核）的运行环境
   const writeLog = (level, message) => {
@@ -119,6 +119,7 @@ function main(config) {
     { name: '📱 社交媒体', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '▶️ YouTube', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '🎬 Netflix', type: 'select', proxies: ['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
+    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '✈️ Telegram', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '🔞 NSFW', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
     { name: '🐟 漏网之鱼', type: 'select', proxies: ['🚀 默认代理', 'DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
@@ -153,6 +154,8 @@ function main(config) {
 
   const ruleProviders = {
     Lan: classicalProvider('Lan'),
+    // Apple TV 规则置于 Apple 之前，避免被 Apple_Domain 的 +.apple.com / +.applemusic.com 提前截走直连
+    AppleTV: classicalProvider('AppleTV'),
     // Apple 与 China 均同时挂载 classical + domain 两套规则集，与小火箭保持一致
     Apple: classicalProvider('Apple'),
     Apple_Domain: domainProvider('Apple'),
@@ -613,6 +616,8 @@ function main(config) {
     'DOMAIN-SUFFIX,canvacode.com,🤖 AI',
     'DOMAIN-SUFFIX,canvastatus.com,🤖 AI',
     // <<< END AI RULES <<<
+    // Apple TV（置于 Apple 前，避免被 Apple_Domain 提前截走直连）
+    'RULE-SET,AppleTV,📺 Apple TV,no-resolve',
     // Apple 与 Microsoft 生态服务
     'RULE-SET,Apple,🍎 Apple,no-resolve','RULE-SET,Apple_Domain,🍎 Apple','RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
     // 开发工具与技术资料站点
