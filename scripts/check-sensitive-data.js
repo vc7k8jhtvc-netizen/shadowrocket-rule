@@ -1,3 +1,7 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[sensitive-data]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -105,9 +109,9 @@ for (const file of files) {
 
 if (findings.length) {
   for (const item of findings) {
-    console.error('FAIL: possible ' + item.label + ' in ' + item.file + ':' + item.line);
+    logger.error('FAIL: possible ' + item.label + ' in ' + item.file + ':' + item.line);
   }
   process.exit(1);
 }
 
-console.log('PASS: no obvious credentials in tracked or untracked non-ignored files');
+logger.success('no obvious credentials in tracked or untracked non-ignored files');

@@ -1,9 +1,13 @@
 // Negative fixtures verify that validators reject invalid input, not only today's valid config.
 // The suite runs under both LF and CRLF: a Windows/macOS checkout must not silently skip fixtures.
+const Logger = require('./lib/logger');
+const logger = new Logger('[validator-regressions]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -69,14 +73,17 @@ function runSuite(eol) {
     const proxyGroups=read('rules/proxy-groups.json');
     const adult=read('Adult.list');
     const readme=read('README.md');
+    const projectConfig=read('config.json');
     let changelog=read('CHANGELOG.md');
     let clash=read('Clash_Verge_Rev_Script.js');
 
     check('sync-ai-rules.js',['--check'],0);
     check('sync-proxy-groups.js',['--check'],0);
+    check('sync-version.js',['--check'],0);
     check('check-shadowrocket-routing.js',[],0);
     check('check-dual-client.js',[],0);
     check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],0);
+    check('check-config-edge-cases.js',[],0);
     check('check-claude-routing.js',[],0);
     check('check-routing-hardening.js',[],0);
     check('check-youtube-module.js',[],0);
@@ -341,6 +348,19 @@ function runSuite(eol) {
     check('check-routing-hardening.js',[],0);
     write('Shadowrocket_Routing.conf',routing);
 
+    write('config.json',mutatePattern('config.json',projectConfig,/"scriptVersion": "v\d+\.\d+\.\d+"/,'"scriptVersion": "v9.9.9"'));
+    check('sync-version.js',['--check'],1,'version metadata out of sync');
+    check('check-version.js',[],1,'version mismatch');
+    write('config.json',projectConfig);
+    write('config.json',mutatePattern('config.json',projectConfig,/"scriptVersion": "v\d+\.\d+\.\d+"/,'"scriptVersion": "v9.9.9"'));
+    check('sync-version.js',[],0);
+    assert(read('package.json').includes('"version": "9.9.9"'), label + ': version sync did not update package.json');
+    assert(read('Clash_Verge_Rev_Script.js').includes("const scriptVersion = 'v9.9.9';"), label + ': version sync did not update Clash runtime');
+    write('config.json',projectConfig);
+    check('sync-version.js',[],0);
+    check('sync-version.js',['--check'],0);
+    check('check-version.js',[],0);
+
     write('README.md',mutatePattern('README.md',readme,/内部版本为 `v\d+\.\d+\.\d+`/,'内部版本为 `v9.9.9`'));
     check('check-version.js',[],1,'version mismatch');
     write('README.md',readme);
@@ -447,12 +467,45 @@ function runSuite(eol) {
     fs.rmSync(untrackedLeak);
     check('check-sensitive-data.js',[],0);
 
-    console.log(`PASS: validator regressions cover tracked and non-ignored checkers, EOL syntax, hardening and M4 guards (${label})`);
+    logger.success(`validator regressions cover tracked and non-ignored checkers, EOL syntax, hardening and M4 guards (${label})`);
   }finally{
     fs.rmSync(temp,{recursive:true,force:true});
   }
 }
 
-runSuite('\n');
-runSuite('\r\n');
-console.log('PASS: validator regressions hold under both LF and CRLF checkouts');
+function runWorker(argument, label) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [__filename, argument], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', code => {
+      if (stdout) process.stdout.write(stdout);
+      if (stderr) process.stderr.write(stderr);
+      if (code === 0) resolve(label);
+      else reject(new Error(label + ' regression worker failed with exit code ' + code));
+    });
+  });
+}
+
+async function main() {
+  const mode = process.argv[2];
+  if (mode === '--lf') {
+    runSuite('\n');
+    return;
+  }
+  if (mode === '--crlf') {
+    runSuite('\r\n');
+    return;
+  }
+  if (mode) throw new Error('unknown argument: ' + mode);
+  await Promise.all([runWorker('--lf', 'LF'), runWorker('--crlf', 'CRLF')]);
+  logger.success('validator regressions hold under both LF and CRLF checkouts');
+}
+
+main().catch(error => {
+  logger.error('FAIL: ' + error.message);
+  process.exit(1);
+});

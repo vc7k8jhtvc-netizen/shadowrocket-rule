@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+'use strict';
+
+const { getSection } = require('./ai-rules-loader');
+const { matchDomainRule } = require('./domain-format-validator');
+const {
+  CANVA_SUFFIX_PATTERN,
+  GEMINI_NEGATIVE_HOSTS,
+  SHARED_GOOGLE_HOSTS,
+  SHARED_SAAS_HOSTS,
+  assertAbsentFromAi,
+  assertRoutedToAi
+} = require('./shared-saas-checker');
+
+const EXPECTED_SECTION_IDS = ['openai', 'personal-relay', 'ai-search', 'ai-platforms', 'gemini', 'grok', 'claude', 'canva'];
+
+function assert(ok, message) {
+  if (!ok) throw new Error(message);
+}
+
+function sectionRules(aiRules, id) {
+  const section = getSection(aiRules, id);
+  assert(Array.isArray(section.rules) && section.rules.length > 0, 'rules/ai-rules.json empty section: ' + id);
+  return section.rules;
+}
+
+function checkAiRouting(context, aiRules) {
+  const clash = context.getClashConfig();
+  const clients = [['Clash', clash.rules], ['Shadowrocket', context.routingRules]];
+  const allAiSourceRules = aiRules.sections.flatMap(section => section.rules);
+  const route = context.routeManualRule;
+
+  assert(JSON.stringify(aiRules.sections.map(section => section.id)) === JSON.stringify(EXPECTED_SECTION_IDS),
+    'rules/ai-rules.json section layout drift');
+
+  // Shared SaaS/CDN dependencies must never be globally captured by AI.
+  for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
+    assertAbsentFromAi(rules, SHARED_SAAS_HOSTS, route, name, 'must not globally force shared SaaS through AI');
+  }
+
+  const openaiRules = sectionRules(aiRules, 'openai');
+  for (const rule of openaiRules) {
+    assert(rule.endsWith(',🤖 AI'), 'OpenAI section rule must route to AI: ' + rule);
+    assert(clash.rules.includes(rule), 'Clash missing scoped OpenAI rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing scoped OpenAI rule: ' + rule);
+  }
+  for (const anchor of [
+    'DOMAIN-SUFFIX,openai.com,🤖 AI',
+    'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
+    'DOMAIN-WILDCARD,chatgpt-async-webps-prod-*.webpubsub.azure.com,🤖 AI'
+  ]) {
+    assert(openaiRules.includes(anchor), 'OpenAI core anchor missing from ai-rules.json: ' + anchor);
+  }
+
+  const grokRules = sectionRules(aiRules, 'grok');
+  for (const rule of grokRules) {
+    assert(rule.endsWith(',🤖 AI'), 'Grok section rule must route to AI: ' + rule);
+    assert(clash.rules.includes(rule), 'Clash missing scoped Grok rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing scoped Grok rule: ' + rule);
+  }
+  const grokRule = 'DOMAIN-SUFFIX,grok.x.com,🤖 AI';
+  assert(grokRules.includes(grokRule), 'Grok core anchor missing from ai-rules.json: ' + grokRule);
+  assert(clash.rules.indexOf(grokRule) < clash.rules.indexOf('RULE-SET,Twitter,📱 社交媒体,no-resolve'),
+    'Clash grok.x.com must precede Twitter');
+  assert(context.routingRules.indexOf(grokRule) < context.routingRules.indexOf('RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Twitter/Twitter.list,📱 社交媒体'),
+    'Shadowrocket grok.x.com must precede Twitter');
+
+  assert(!clash['rule-providers'].OpenAI_Voice && !clash.rules.some(rule => rule.startsWith('RULE-SET,OpenAI_Voice,')),
+    'Clash removed OpenAI_Voice routing must stay absent');
+  assert(!context.routingRules.some(rule => rule.includes('OpenAI_Voice.list')),
+    'Shadowrocket removed OpenAI_Voice routing must stay absent');
+  for (const removedVoiceHost of ['chatgpt.livekit.cloud', 'host.livekit.cloud', 'turn.livekit.cloud']) {
+    for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
+      assert(route(rules, removedVoiceHost) !== '🤖 AI', name + ' must not reintroduce removed OpenAI Voice host: ' + removedVoiceHost);
+    }
+  }
+
+  // Declared personal AI relay: an explicit cap outside vendor domains.
+  const personalRelayRules = [
+    'DOMAIN-SUFFIX,a6api.vip,🤖 AI',
+    'DOMAIN-SUFFIX,a6api.com,🤖 AI'
+  ];
+  assert(JSON.stringify(sectionRules(aiRules, 'personal-relay')) === JSON.stringify(personalRelayRules),
+    'personal AI relay rule set must match exact declared entries');
+  for (const rule of personalRelayRules) {
+    assert(clash.rules.includes(rule), 'Clash missing personal AI relay rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing personal AI relay rule: ' + rule);
+  }
+
+  assert(!clash['rule-providers'].Custom && !clash.rules.some(rule => rule.startsWith('RULE-SET,Custom,')),
+    'Clash removed Custom routing must stay absent');
+  assert(!context.routingRules.some(rule => rule.includes('Custom.list')), 'Shadowrocket removed Custom routing must stay absent');
+  assert(!context.routing.includes('📺 Apple TV'), 'Shadowrocket removed Apple TV group must stay absent');
+  assert(!context.clashSource.includes('📺 Apple TV'), 'Clash removed Apple TV group must stay absent');
+  assert(!clash['rule-providers'].AppleTV && !clash.rules.some(rule => rule.startsWith('RULE-SET,AppleTV,')),
+    'Clash removed AppleTV routing must stay absent');
+  assert(!context.routingRules.some(rule => rule.includes('AppleTV.list')),
+    'Shadowrocket removed AppleTV routing must stay absent');
+
+  const aiSearchRules = sectionRules(aiRules, 'ai-search');
+  for (const anchor of ['DOMAIN-SUFFIX,exa.ai,🤖 AI', 'DOMAIN-SUFFIX,tavily.com,🤖 AI', 'DOMAIN-SUFFIX,jina.ai,🤖 AI']) {
+    assert(aiSearchRules.includes(anchor), 'Exa/Tavily/Jina AI search anchor missing: ' + anchor);
+  }
+  for (const rule of aiSearchRules) {
+    assert(rule.endsWith(',🤖 AI'), 'AI search rule must route to AI: ' + rule);
+    assert(clash.rules.includes(rule), 'Clash missing Exa/Tavily/Jina AI search rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing Exa/Tavily/Jina AI search rule: ' + rule);
+  }
+
+  const aiPlatformRules = sectionRules(aiRules, 'ai-platforms');
+  for (const anchor of [
+    'DOMAIN-SUFFIX,supabase.com,🤖 AI',
+    'DOMAIN-SUFFIX,supabase.co,🤖 AI',
+    'DOMAIN-SUFFIX,supabase.in,🤖 AI',
+    'DOMAIN-SUFFIX,huggingface.co,🤖 AI',
+    'DOMAIN-SUFFIX,hf.co,🤖 AI',
+    'DOMAIN-SUFFIX,hf.space,🤖 AI'
+  ]) {
+    assert(aiPlatformRules.includes(anchor), 'Supabase/HuggingFace AI platform anchor missing: ' + anchor);
+  }
+  for (const rule of aiPlatformRules) {
+    assert(rule.endsWith(',🤖 AI'), 'AI platform rule must route to AI: ' + rule);
+    assert(clash.rules.includes(rule), 'Clash missing Supabase/HuggingFace AI platform rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing Supabase/HuggingFace AI platform rule: ' + rule);
+  }
+
+  const migratedAiRules = [...aiSearchRules, ...aiPlatformRules];
+  const geminiRules = sectionRules(aiRules, 'gemini');
+  assert(geminiRules.includes('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI'),
+    'Gemini anchored regional Vertex wildcard missing');
+  for (const rule of geminiRules) assert(rule.endsWith(',🤖 AI'), 'Gemini rule must route to AI: ' + rule);
+  const geminiPositiveHosts = geminiRules.map(rule => {
+    const [type, host] = rule.split(',');
+    if (type === 'DOMAIN-WILDCARD') return host.replace(/\*/g, 'regional');
+    return host;
+  });
+  for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
+    for (const rule of geminiRules) assert(rules.includes(rule), name + ' missing Gemini/Google AI rule: ' + rule);
+    assert(!rules.some(rule => rule.startsWith('DOMAIN-KEYWORD,') && rule.endsWith(',🤖 AI')),
+      name + ' AI rules must not use unanchored DOMAIN-KEYWORD');
+    const first = rules.indexOf(geminiRules[0]);
+    const last = rules.indexOf(geminiRules[geminiRules.length - 1]);
+    const aiPlatformLast = rules.indexOf(aiPlatformRules[aiPlatformRules.length - 1]);
+    const grokFirst = rules.indexOf(grokRules[0]);
+    assert(first !== -1 && last !== -1 && aiPlatformLast !== -1 && grokFirst !== -1,
+      name + ' Gemini order boundary rule missing');
+    assert(first > aiPlatformLast, name + ' Gemini rules must follow AI platforms');
+    assert(last < grokFirst, name + ' Gemini rules must precede Grok');
+    assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(geminiRules),
+      name + ' Gemini dedicated-domain rules must match exact AI list');
+    assertAbsentFromAi(rules, SHARED_GOOGLE_HOSTS, route, name, 'shared Google host must not be globally routed to AI');
+    for (const host of geminiPositiveHosts) {
+      let policy = null;
+      for (const candidate of rules) {
+        policy = matchDomainRule(candidate, host);
+        if (policy !== null) break;
+      }
+      assert(policy === '🤖 AI', name + ' Gemini host not routed through AI: ' + host);
+    }
+    for (const host of GEMINI_NEGATIVE_HOSTS) {
+      assert(route(rules, host) !== '🤖 AI', name + ' unintended Gemini AI match: ' + host);
+    }
+  }
+
+  const expectedCanvaRules = sectionRules(aiRules, 'canva');
+  assert(expectedCanvaRules.includes('DOMAIN-SUFFIX,canva.cn,DIRECT'),
+    'Canva dedicated-domain rules must keep canva.cn DIRECT');
+  assert(expectedCanvaRules.includes('DOMAIN-SUFFIX,canva.com,🤖 AI'),
+    'Canva dedicated-domain rules must keep canva.com on AI');
+  for (const rule of expectedCanvaRules) {
+    const parts = rule.split(',');
+    assert(parts.length === 3 && parts[0] === 'DOMAIN-SUFFIX' && CANVA_SUFFIX_PATTERN.test(parts[1]),
+      'Canva dedicated-domain rules must only contain Canva-owned suffixes: ' + rule);
+    const [, domain, policy] = parts;
+    const expectedPolicy = domain.toLowerCase().endsWith('.cn') ? 'DIRECT' : '🤖 AI';
+    assert(policy === expectedPolicy, 'Canva dedicated-domain rules must keep .cn DIRECT and global AI: ' + rule);
+  }
+
+  const claudeRules = sectionRules(aiRules, 'claude');
+  for (const [name, rules] of clients) {
+    const apple = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/Apple\/Apple\.list|,Apple,🍎 Apple)/.test(rule));
+    assert(apple !== -1, name + ' Apple routing rule missing');
+    for (const rule of migratedAiRules) {
+      const index = rules.indexOf(rule);
+      assert(index !== -1 && index < apple, name + ' AI-migrated rule must precede Apple: ' + rule);
+    }
+    const actualCanva = rules.filter(rule => /^DOMAIN-SUFFIX,(?:canva|my\.canvasite\.)/i.test(rule));
+    assert(JSON.stringify(actualCanva) === JSON.stringify(expectedCanvaRules),
+      name + ' Canva dedicated-domain rules must match exact DIRECT/AI list');
+    const first = rules.indexOf(expectedCanvaRules[0]);
+    const last = rules.indexOf(expectedCanvaRules[expectedCanvaRules.length - 1]);
+    const claudeLast = rules.indexOf(claudeRules[claudeRules.length - 1]);
+    assert(first !== -1 && last !== -1, name + ' Canva rules missing');
+    assert(claudeLast !== -1 && first > claudeLast, name + ' Canva rules must follow Claude');
+    assert(apple > last, name + ' Canva rules must precede Apple and China/fallback');
+    assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(expectedCanvaRules),
+      name + ' Canva rules must remain contiguous');
+  }
+
+  return { clash, allAiSourceRules };
+}
+
+module.exports = { EXPECTED_SECTION_IDS, checkAiRouting, sectionRules };

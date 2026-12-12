@@ -1,0 +1,36 @@
+{
+  "name": "shadowrocket-clash-config",
+  "version": "2.7.44",
+  "description": "Unified routing config for Shadowrocket & Clash Verge Rev, with dual-client parity and comprehensive validation",
+  "homepage": "https://github.com/vc7k8jhtvc-netizen/shadowrocket-rule",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vc7k8jhtvc-netizen/shadowrocket-rule.git"
+  },
+  "scripts": {
+    "check": "bash scripts/check-config.sh",
+    "check:quick": "bash scripts/check-config-quick.sh",
+    "check:parallel": "bash scripts/check-config-parallel.sh",
+    "check:full": "bash scripts/check-config.sh",
+    "test:edge": "node scripts/check-config-edge-cases.js",
+    "test": "node scripts/check-validator-regressions.js && node scripts/check-config-edge-cases.js",
+    "sync:ai": "node scripts/sync-ai-rules.js",
+    "sync:groups": "node scripts/sync-proxy-groups.js",
+    "version:sync": "node scripts/sync-version.js",
+    "version:check": "node scripts/check-version.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "shadowrocket",
+    "clash",
+    "clash-verge-rev",
+    "routing",
+    "proxy",
+    "rules",
+    "configuration"
+  ],
+  "author": "",
+  "license": "MIT"
+}

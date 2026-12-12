@@ -1,0 +1,63 @@
+name: Setup Mihomo
+description: Resolve the pinned Mihomo version from config.json, restore a cached binary, and verify its checksum.
+
+outputs:
+  bin:
+    description: Absolute path to the verified Mihomo binary.
+    value: ${{ steps.install.outputs.bin }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve pinned Mihomo metadata
+      id: config
+      shell: bash
+      run: |
+        version=$(node -p "require('./config.json').mihomoVersion")
+        checksum=$(node -p "require('./config.json').mihomoChecksum")
+        url=$(node -p "require('./config.json').mihomoDownloadUrl")
+        test -n "$version"
+        test -n "$checksum"
+        test -n "$url"
+        {
+          echo "version=$version"
+          echo "checksum=$checksum"
+          echo "url=$url"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore Mihomo cache
+      id: cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/mihomo-cache/${{ steps.config.outputs.version }}
+        key: mihomo-${{ runner.os }}-${{ runner.arch }}-${{ steps.config.outputs.version }}-${{ steps.config.outputs.checksum }}
+
+    - name: Download and verify Mihomo
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        MIHOMO_URL: ${{ steps.config.outputs.url }}
+        MIHOMO_VERSION: ${{ steps.config.outputs.version }}
+        MIHOMO_CHECKSUM: ${{ steps.config.outputs.checksum }}
+      run: |
+        cache_dir="$RUNNER_TEMP/mihomo-cache/$MIHOMO_VERSION"
+        archive="$RUNNER_TEMP/mihomo-$MIHOMO_VERSION.gz"
+        mkdir -p "$cache_dir"
+        curl -fsSL \
+          --retry 3 \
+          --retry-all-errors \
+          --connect-timeout 10 \
+          --max-time 60 \
+          "$MIHOMO_URL" -o "$archive"
+        echo "$MIHOMO_CHECKSUM  $archive" | sha256sum -c -
+        gzip -dc "$archive" > "$cache_dir/mihomo"
+        chmod +x "$cache_dir/mihomo"
+        rm -f "$archive"
+
+    - name: Verify and expose Mihomo binary
+      id: install
+      shell: bash
+      run: |
+        bin="$RUNNER_TEMP/mihomo-cache/${{ steps.config.outputs.version }}/mihomo"
+        test -x "$bin"
+        echo "bin=$bin" >> "$GITHUB_OUTPUT"

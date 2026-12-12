@@ -1,9 +1,13 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[westdata-local]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const path = require('path');
 
 const input = process.argv[2];
 if (!input) {
-  console.error('Usage: node scripts/check-westdata-local.js /path/to/private-westdata.conf');
+  logger.error('Usage: node scripts/check-westdata-local.js /path/to/private-westdata.conf');
   process.exit(2);
 }
 
@@ -33,7 +37,7 @@ for (const raw of section('Proxy').split(/\r?\n/)) {
 }
 
 if (!names.length) {
-  console.error('FAIL: no supported proxy entries found in [Proxy]');
+  logger.error('FAIL: no supported proxy entries found in [Proxy]');
   process.exit(1);
 }
 
@@ -52,24 +56,24 @@ const informationalNames = names.filter(name => !allPattern.test(name) && inform
 const unexpectedNames = names.filter(name => !allPattern.test(name) && !informationalPattern.test(name));
 const duplicateNames = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
 
-console.log('WestData local compatibility check');
-console.log('Provider-owned subscription: validating project integration contract only');
-console.log('Proxy entries: ' + names.length);
-console.log('Compatible with all-node filter: ' + compatibleNames.length);
-console.log('Ignored informational entries: ' + informationalNames.length);
-console.log('Unexpected incompatible entries: ' + unexpectedNames.length);
-console.log('Duplicate proxy names: ' + duplicateNames.length);
+logger.info('WestData local compatibility check');
+logger.info('Provider-owned subscription: validating project integration contract only');
+logger.info('Proxy entries: ' + names.length);
+logger.info('Compatible with all-node filter: ' + compatibleNames.length);
+logger.info('Ignored informational entries: ' + informationalNames.length);
+logger.info('Unexpected incompatible entries: ' + unexpectedNames.length);
+logger.info('Duplicate proxy names: ' + duplicateNames.length);
 
 let failed = unexpectedNames.length !== 0 || duplicateNames.length !== 0;
 for (const [region, pattern] of Object.entries(regions)) {
   const count = names.filter(name => pattern.test(name)).length;
-  console.log(region + ': ' + count);
+  logger.info(region + ': ' + count);
   if (count === 0) failed = true;
 }
 
 if (failed) {
-  console.error('FAIL: WestData subscription no longer satisfies the node-selection contract used by this project');
+  logger.error('FAIL: WestData subscription no longer satisfies the node-selection contract used by this project');
   process.exit(1);
 }
 
-console.log('PASS: WestData subscription satisfies the current node-selection contract');
+logger.success('WestData subscription satisfies the current node-selection contract');

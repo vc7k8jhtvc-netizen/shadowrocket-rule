@@ -5,7 +5,13 @@
 - 内部版本升至 `v2.7.44`：
   - 新增 `rules/proxy-groups.json` 作为双端策略组和节点筛选规则的单一数据源，`sync-proxy-groups.js` 生成 Shadowrocket 配置区块及 Clash 策略组；本地门禁校验生成文件同步状态。
   - 为 Apple TV 组、Provider 和规则集的双端回流补齐负例回归，回归夹具纳入未暂存且未忽略的新文件。
-  - `check-config.sh` 支持通过 `MIHOMO_BIN` 选项运行 Mihomo 配置校验与端到端路由测试。
+  - 新增 `scripts/lib/` 共享层：AI 规则加载、域名校验、共享 SaaS 红线、路由上下文、订阅依赖检查和统一日志；拆分原 `check-routing-hardening.js` 的单文件职责。
+  - 新增 `config.json` 作为内部版本与 Mihomo 基线唯一来源，新增 `sync-version.js` / `check-version.js` 自动同步和校验派生版本。
+  - 新增 `check-config-quick.sh`、`check-config-parallel.sh` 与 Clash 空节点、缺少地区、仅 Provider、1200 节点 / 1500 规则的边界回归。
+  - GitHub Actions 新增 `setup-mihomo` 复合动作，按 `config.json` 下载、校验并缓存 Mihomo；工作流复用同一运行时门禁，删除重复下载步骤。
+  - `check-config.sh` 的输出统一经 `logger.js` 处理，静态检查可按 `CHECK_MODE=parallel` 并行执行。
+  - 负例回归的 LF/CRLF 两套独立夹具改为并发工作进程；本机实测该套件由约 34 秒降至约 20 秒，同时保持失败输出与退出码语义。
+  - 明确 README / EXPERIENCE / DEVELOPMENT / TROUBLESHOOTING 的文档职责并补充交叉链接。
 
 - 内部版本升至 `v2.7.43`：
   - 撤回 v2.7.42 的“📺 Apple TV”专项分流：移除 Shadowrocket 与 Clash 双端的 Apple TV 策略组、`AppleTV.list` / `AppleTV.yaml` 规则集引用及对应 Provider，恢复为 18 个策略组、Clash 端 15 个规则集。

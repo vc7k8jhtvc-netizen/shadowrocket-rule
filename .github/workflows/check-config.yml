@@ -23,27 +23,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
-      - name: Run static configuration checks
-        run: bash scripts/check-config.sh
-
-      - name: Generate Mihomo test configuration
+      - name: Setup cached Mihomo
+        id: mihomo
+        uses: ./.github/actions/setup-mihomo
+      - name: Run static, edge-case and Mihomo runtime checks
         env:
-          MIHOMO_CONFIG_OUTPUT: ${{ runner.temp }}/generated-mihomo.json
-        run: node scripts/check-clash-script.js Clash_Verge_Rev_Script.js
-
-      - name: Validate with Mihomo core v1.19.33
-        env:
-          MIHOMO_VERSION: v1.19.33
-        run: |
-          archive="${RUNNER_TEMP}/mihomo.gz"
-          curl -fsSL \
-            --retry 3 \
-            --retry-all-errors \
-            --connect-timeout 10 \
-            --max-time 60 \
-            "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-amd64-${MIHOMO_VERSION}.gz" -o "${archive}"
-          echo "132f6f3edf9a65e62f04853aed3358472e0b2b7666daa8419edfa2ddf5bb6323  ${archive}" | sha256sum -c -
-          gzip -dc "${archive}" > "${RUNNER_TEMP}/mihomo"
-          chmod +x "${RUNNER_TEMP}/mihomo"
-          "${RUNNER_TEMP}/mihomo" -t -f "${RUNNER_TEMP}/generated-mihomo.json"
-          node scripts/check-mihomo-runtime.js "${RUNNER_TEMP}/mihomo"
+          MIHOMO_BIN: ${{ steps.mihomo.outputs.bin }}
+        run: bash scripts/check-config-parallel.sh

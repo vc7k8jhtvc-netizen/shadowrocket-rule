@@ -1,3 +1,7 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[clash-script]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs=require('fs');
 const path=require('path');
 const vm=require('vm');
@@ -277,4 +281,4 @@ for(const invalid of [
   assert(JSON.stringify(input)===before,'dependency rejection must not partially mutate input');
 }
 if(process.env.MIHOMO_CONFIG_OUTPUT)fs.writeFileSync(process.env.MIHOMO_CONFIG_OUTPUT,JSON.stringify(direct,null,2));
-console.log('PASS: Clash Verge Rev Adult and dependency checks (no Advertising)');
+logger.success('Clash Verge Rev Adult and dependency checks (no Advertising)');

@@ -134,7 +134,9 @@ Windows 覆盖安装前仍需先完全退出客户端。
 
 本地已有 Mihomo 二进制时，可设置 `MIHOMO_BIN=/path/to/mihomo` 运行 `bash scripts/check-config.sh`，额外执行核心配置验证和端到端路由回归。
 
+- [开发指南](DEVELOPMENT.md)
 - [维护约定](EXPERIENCE.md)
+- [故障排查](TROUBLESHOOTING.md)
 - [变更记录](CHANGELOG.md)
 - [安全说明](SECURITY.md)
 

@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 'use strict';
+const Logger = require('./lib/logger');
+const logger = new Logger('[sync-proxy-groups]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 
 const fs = require('fs');
 const path = require('path');
@@ -214,17 +218,17 @@ function main() {
   if (checkOnly) {
     assert(drifted.length === 0,
       'proxy groups out of sync with rules/proxy-groups.json (' + drifted.join(', ') + '); run node scripts/sync-proxy-groups.js');
-    console.log('PASS: proxy groups in sync with rules/proxy-groups.json (' + groups.length + ' groups)');
+    logger.success('proxy groups in sync with rules/proxy-groups.json (' + groups.length + ' groups)');
     return;
   }
 
   for (const [filePath, content] of renderedFiles) fs.writeFileSync(filePath, content, 'utf8');
-  console.log('Synced proxy groups from rules/proxy-groups.json (' + groups.length + ' groups)');
+  logger.success('Synced proxy groups from rules/proxy-groups.json (' + groups.length + ' groups)');
 }
 
 try {
   main();
 } catch (error) {
-  console.error('FAIL: ' + error.message);
+  logger.error('FAIL: ' + error.message);
   process.exit(1);
 }

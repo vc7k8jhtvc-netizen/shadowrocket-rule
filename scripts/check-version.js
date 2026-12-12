@@ -1,18 +1,22 @@
+#!/usr/bin/env node
+'use strict';
+
 const fs = require('fs');
 const path = require('path');
+const Logger = require('./lib/logger');
+const { loadProjectConfig, packageVersion } = require('./lib/project-config');
 
 const root = path.resolve(__dirname, '..');
+const logger = new Logger('[check-version]');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const fail = message => {
-  console.error('FAIL: ' + message);
-  process.exit(1);
-};
+
+function fail(message) {
+  throw new Error(message);
+}
 
 function extractExactly(text, pattern, label) {
   const matches = [...text.matchAll(pattern)].map(match => match[1]);
-  if (matches.length !== 1) {
-    fail(label + ' must contain exactly one current version');
-  }
+  if (matches.length !== 1) fail(label + ' must contain exactly one current version');
   return matches[0];
 }
 
@@ -22,42 +26,55 @@ function extractFirst(text, pattern, label) {
   return match[1];
 }
 
-const routingVersion = extractExactly(
-  read('Shadowrocket_Routing.conf'),
-  /^# 版本：(v\d+\.\d+\.\d+)$/gm,
-  'Routing config'
-);
-const clashSource = read('Clash_Verge_Rev_Script.js');
-const clashHeaderVersion = extractExactly(
-  clashSource,
-  /^\s*\*\s*版本：(v\d+\.\d+\.\d+)$/gm,
-  'Clash script header'
-);
-const clashRuntimeVersion = extractExactly(
-  clashSource,
-  /const\s+scriptVersion\s*=\s*'(v\d+\.\d+\.\d+)'\s*;/g,
-  'Clash script runtime version'
-);
-const readmeVersion = extractExactly(
-  read('README.md'),
-  /内部版本为\s+`(v\d+\.\d+\.\d+)`/g,
-  'README'
-);
+try {
+  const config = loadProjectConfig(root);
+  const packageData = JSON.parse(read('package.json'));
+  const routingVersion = extractExactly(read('Shadowrocket_Routing.conf'), /^# 版本：(v\d+\.\d+\.\d+)$/gm, 'Routing config');
+  const clashSource = read('Clash_Verge_Rev_Script.js');
+  const clashHeaderVersion = extractExactly(clashSource, /^\s*\*\s*版本：(v\d+\.\d+\.\d+)$/gm, 'Clash script header');
+  const clashRuntimeVersion = extractExactly(clashSource, /const\s+scriptVersion\s*=\s*'(v\d+\.\d+\.\d+)'\s*;/g, 'Clash script runtime version');
+  const readmeVersion = extractExactly(read('README.md'), /内部版本为\s+`(v\d+\.\d+\.\d+)`/g, 'README');
 
-const changelogSections = read('CHANGELOG.md').split(/^## /m).slice(1);
-if (!changelogSections.length) fail('CHANGELOG has no dated section');
-const changelogVersion = extractFirst(
-  changelogSections[0],
-  /内部版本(?:升至|为)\s+`(v\d+\.\d+\.\d+)`/g,
-  'current CHANGELOG section'
-);
+  const changelogSections = read('CHANGELOG.md').split(/^## /m).slice(1);
+  if (!changelogSections.length) fail('CHANGELOG has no dated section');
+  const changelogVersion = extractFirst(changelogSections[0], /内部版本(?:升至|为)\s+`(v\d+\.\d+\.\d+)`/g, 'current CHANGELOG section');
 
-const versions = [routingVersion, clashHeaderVersion, clashRuntimeVersion, readmeVersion, changelogVersion];
-if (new Set(versions).size !== 1) {
-  fail('version mismatch: Routing=' + routingVersion +
-    ', ClashHeader=' + clashHeaderVersion +
-    ', ClashRuntime=' + clashRuntimeVersion +
-    ', README=' + readmeVersion + ', CHANGELOG=' + changelogVersion);
+  const expectedPackageVersion = packageVersion(config.scriptVersion);
+  const versions = [config.scriptVersion, routingVersion, clashHeaderVersion, clashRuntimeVersion, readmeVersion, changelogVersion];
+  if (packageData.version !== expectedPackageVersion) {
+    fail('version mismatch: package.json=' + packageData.version + ', config.json=' + expectedPackageVersion);
+  }
+  if (new Set(versions).size !== 1) {
+    fail('version mismatch: config=' + config.scriptVersion +
+      ', Routing=' + routingVersion +
+      ', ClashHeader=' + clashHeaderVersion +
+      ', ClashRuntime=' + clashRuntimeVersion +
+      ', README=' + readmeVersion + ', CHANGELOG=' + changelogVersion);
+  }
+
+  if (!config.mihomoDownloadUrl.includes('/' + config.mihomoVersion + '/') ||
+      !config.mihomoDownloadUrl.endsWith('-' + config.mihomoVersion + '.gz')) {
+    fail('Mihomo download URL does not match mihomoVersion ' + config.mihomoVersion);
+  }
+  const nodeEngine = String(packageData.engines && packageData.engines.node || '').replace(/^>=/, '');
+  if (nodeEngine !== config.nodeMinVersion) {
+    fail('Node.js engine mismatch: package.json=' + nodeEngine + ', config.json=' + config.nodeMinVersion);
+  }
+  const workflow = read('.github/workflows/check-config.yml');
+  const mihomoAction = read('.github/actions/setup-mihomo/action.yml');
+  if (!workflow.includes('./.github/actions/setup-mihomo')) {
+    fail('CI workflow must use the shared setup-mihomo action');
+  }
+  if (workflow.includes(config.mihomoVersion) || workflow.includes(config.mihomoChecksum)) {
+    fail('CI workflow must not hardcode the Mihomo version or checksum');
+  }
+  if (!mihomoAction.includes("require('./config.json').mihomoVersion") ||
+      !mihomoAction.includes("require('./config.json').mihomoChecksum")) {
+    fail('setup-mihomo action must resolve version metadata from config.json');
+  }
+
+  logger.success('version consistency (' + routingVersion + ', Mihomo ' + config.mihomoVersion + ')');
+} catch (error) {
+  logger.error('FAIL: ' + error.message);
+  process.exit(1);
 }
-
-console.log('PASS: version consistency (' + routingVersion + ')');

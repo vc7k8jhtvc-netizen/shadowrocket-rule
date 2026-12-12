@@ -1,4 +1,8 @@
 // Isolated synthetic configurations; never reads a private subscription or dials real nodes.
+const Logger = require('./lib/logger');
+const logger = new Logger('[mihomo-runtime]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -171,7 +175,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const checked = spawnSync(binary, ['-t', '-d', dir, '-f', fixturePath], { encoding: 'utf8', timeout: 10000 });
       assert(checked.status === 0, 'Mihomo subscription dependency validation failed (' + label + '):\n' + checked.stdout + checked.stderr);
     }
-    console.log('PASS: Mihomo loads preserved dialer/provider/ntp/tunnel groups, DNS RULES tag, rule-mode fake-ip-filter, DNS rule-set dependencies and local text rule files');
+    logger.success('Mihomo loads preserved dialer/provider/ntp/tunnel groups, DNS RULES tag, rule-mode fake-ip-filter, DNS rule-set dependencies and local text rule files');
     const apiPort = await freePort();
     const proxyPort = await freePort();
     const output = ctx.main({ 'proxy-providers': { Test: { type: 'inline', payload: [
@@ -225,7 +229,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       socket.on('close', resolve);
     });
     assert(queries === 0, 'LAN unexpectedly triggered DNS before domain routing (pre-GEOIP RULE-SET resolved DNS)');
-    console.log('PASS: Mihomo rejects empty provider groups and pre-GEOIP rules perform no early DNS lookup');
+    logger.success('Mihomo rejects empty provider groups and pre-GEOIP rules perform no early DNS lookup');
 
     // End-to-end offline routing verification with real local text rule file (Adult) and DOMAIN-WILDCARD rules.
     const sgSink = await startTagSink('SG'); sinks.push(sgSink.server);
@@ -332,9 +336,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const actualTag = await sendProxyRequest(routeProxyPort, url, host);
       assert(actualTag === expectedTag, `Mihomo routing mismatch for ${desc} (${host}): expected ${expectedTag}, got ${actualTag}`);
     }
-    console.log('PASS: Mihomo runtime matches DOMAIN-WILDCARD, AI, Netflix, Google, Direct and Adult.list rules accurately');
+    logger.success('Mihomo runtime matches DOMAIN-WILDCARD, AI, Netflix, Google, Direct and Adult.list rules accurately');
   } catch (error) {
-    console.error(logs);
+    logger.error(logs);
     throw error;
   } finally {
     for (const proc of [child, routeChild]) {
@@ -346,4 +350,4 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     dns.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(error => { logger.error(error && error.stack ? error.stack : error); process.exitCode = 1; });

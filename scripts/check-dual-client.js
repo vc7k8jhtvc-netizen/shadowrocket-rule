@@ -1,3 +1,7 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[dual-client]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs=require('fs');
 const path=require('path');
 const vm=require('vm');
@@ -192,4 +196,4 @@ const shadowNonAi=shadowRules.filter(r=>!isAiRule(r));
 const clashNonAi=clash.rules.filter(r=>!isAiRule(r));
 assert(JSON.stringify(shadowNonAi)===JSON.stringify(expectedShadowNonAi),'Shadowrocket non-AI rule sequence drift');
 assert(JSON.stringify(clashNonAi)===JSON.stringify(expectedClashNonAi),'Clash non-AI rule sequence drift');
-console.log('PASS: Shadowrocket and Clash parity checks (no Advertising)');
+logger.success('Shadowrocket and Clash parity checks (no Advertising)');

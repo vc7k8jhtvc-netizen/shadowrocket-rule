@@ -1,3 +1,7 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[youtube-module]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const path = require('path');
 
@@ -59,4 +63,4 @@ assert(!/raw\.githubusercontent\.com\/Maasea\/sgmodule\/[0-9a-f]{40}\//i.test(te
 assert(/^#!name=YouTube Enhance \(Upstream\)$/m.test(text), 'YouTube-only module metadata drift');
 assert(JSON.stringify(section('MITM')) === JSON.stringify(['hostname = %APPEND% *.googlevideo.com, youtubei.googleapis.com']), 'unexpected YouTube-only MITM scope');
 assert(!/\b(?:ca-passphrase|ca-p12)\s*=/.test(text), 'YouTube module must not contain CA material');
-console.log('PASS: YouTube-only module routing, Shorts enabled, master-tracking hooks and minimal MITM scope (not device playback)');
+logger.success('YouTube-only module routing, Shorts enabled, master-tracking hooks and minimal MITM scope (not device playback)');

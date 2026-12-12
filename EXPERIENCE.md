@@ -1,6 +1,6 @@
 # 维护约定
 
-安装、默认出口及日常排查见 [README](README.md)。
+文档职责：用户安装与分组说明见 [README](README.md)，本地开发和发布流程见 [DEVELOPMENT](DEVELOPMENT.md)，常见错误见 [TROUBLESHOOTING](TROUBLESHOOTING.md)。本文只记录维护契约、行为红线和长期实机结论，不重复入门操作。
 
 ## 架构
 
@@ -90,7 +90,7 @@ WESTDATA_CONFIG=/path/to/WestData.conf bash scripts/check-config.sh
 
 本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；`bash -n` 与离线单测覆盖外部依赖脚本；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，默认本地门禁只做语法检查。设置 MIHOMO_BIN 后，会生成测试配置并运行 Mihomo 核心验证和端到端路由回归。
 
-修改 `Shadowrocket_Routing.conf` 或 `Clash_Verge_Rev_Script.js` 时必须同步当前 CHANGELOG 版本段并递增内部版本（同时更新 Clash 脚本头部与运行日志版本常量）；该项由 `check-version.js` 核验各处版本一致。
+修改内部版本时只编辑 `config.json` 的 `scriptVersion`，运行 `npm run version:sync` 同步 `package.json`、Routing / Clash 头部、Clash 运行常量和 README，再补充当前 CHANGELOG 版本段；`check-version.js` 与 `sync-version.js --check` 共同强制所有派生位置一致。
 
 回归还覆盖订阅依赖的名称冲突、传递引用、`listeners` / `tunnels` 出口引用、孤立 `sub-rules` 清理、YAML 空值 `null` 容忍、非数组 `proxies` 拒绝、DNS `#策略组` 与 `#RULES` 标签、混合 `nameserver-policy` 键、Windows 大小写/反斜杠缓存路径隔离与 `fake-ip-filter` 引用，以及 Vertex 区域规则锚定（拒绝 `DOMAIN-KEYWORD`）与共享 Google 主机排除；Mihomo 验证依赖配置转换前后及本地文本规则集均可加载并准确命中目标策略组。敏感信息白名单仅豁免匹配到的占位值，且空 CA 字段不跳过同行扫描；YouTube response/init 缺失 argument 时拒绝通过；YouTube 脚本若重新固定到 40 位 commit SHA 也必须被拒绝。
 

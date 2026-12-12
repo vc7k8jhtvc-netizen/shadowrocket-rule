@@ -1,3 +1,7 @@
+const Logger = require('./lib/logger');
+const logger = new Logger('[shadowrocket-routing]');
+Logger.installProcessHandlers(logger, 'FAIL');
+
 const fs = require('fs');
 const path = require('path');
 
@@ -173,4 +177,4 @@ for (const marker of requiredOrder) {
 }
 
 assert(!routing.includes('🐟 FINAL'), 'obsolete FINAL policy group must be absent');
-console.log('PASS: Shadowrocket routing, no Advertising, and Adult.list checks');
+logger.success('Shadowrocket routing, no Advertising, and Adult.list checks');
