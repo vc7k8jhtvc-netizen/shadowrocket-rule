@@ -44,8 +44,9 @@ function runSuite(eol) {
     // their source data are covered before they have been staged.
     let fixtures;
     try {
-      fixtures = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
         .split('\0').filter(Boolean);
+      fixtures = listed.filter(file => fs.existsSync(path.join(root, file)));
     } catch {
       const skip = new Set(['.git', 'node_modules', 'private', '.private']);
       fixtures = [];
@@ -76,6 +77,7 @@ function runSuite(eol) {
     const projectConfig=read('config.json');
     let changelog=read('CHANGELOG.md');
     let clash=read('Clash_Verge_Rev_Script.js');
+    const ciWorkflow=read('.github/workflows/check-config.yml');
 
     check('sync-ai-rules.js',['--check'],0);
     check('sync-proxy-groups.js',['--check'],0);
@@ -87,33 +89,15 @@ function runSuite(eol) {
     check('check-claude-routing.js',[],0);
     check('check-routing-hardening.js',[],0);
     check('check-youtube-module.js',[],0);
+    check('check-external-dependencies.test.js',[],0);
     check('check-version.js',[],0);
 
-    // All JS checkers and shell gates must stay syntactically valid in both EOL modes,
-    // including those the local gate checks but never executes.
-    // JS tolerates CRLF; Linux bash does not (which is why .gitattributes pins eol=lf).
-    // In the CRLF suite, syntax-check a normalized LF copy of each shell gate so the
-    // check covers file content on both EOL modes without pretending CRLF scripts run.
+    // Every JavaScript fixture must remain syntactically valid in both LF and CRLF checkouts.
     const jsFiles=fixtures.filter(file=>file.endsWith('.js'));
-    const shFiles=fixtures.filter(file=>file.endsWith('.sh'));
-    assert(jsFiles.length>=13,`${label}: expected at least 13 JS fixtures, got ${jsFiles.length}`);
-    assert(shFiles.length>=3,`${label}: expected at least 3 shell fixtures, got ${shFiles.length}`);
+    assert(jsFiles.length>=20,`${label}: expected at least 20 JS fixtures, got ${jsFiles.length}`);
     for(const file of jsFiles){
       const result=spawnSync(process.execPath,['--check',at(file)],{encoding:'utf8',timeout:10000});
       assert(result.status===0,`${label}: node --check failed for ${file}\n${result.stdout}${result.stderr}`);
-    }
-    for(const file of shFiles){
-      let target=at(file);
-      if(eol==='\r\n'){
-        target=at(file+'.lf');
-        fs.writeFileSync(target,read(file));
-        assert(!fs.readFileSync(target,'utf8').includes('\r'),`${label}: shell fixture not normalized: ${file}`);
-      }
-      const shellParser=process.env.BASH_SYNTAX_CHECK;
-      const result=shellParser
-        ? spawnSync(shellParser,['-ln=bash',target],{encoding:'utf8',timeout:10000})
-        : spawnSync('bash',['-n',target],{encoding:'utf8',timeout:10000});
-      assert(result.status===0,label+': shell syntax check failed for '+file+'\n'+result.stdout+result.stderr);
     }
 
     // CI-only checkers cannot execute here (Mihomo binary) and the local gate would
@@ -125,9 +109,12 @@ function runSuite(eol) {
       'Mihomo subscription dependency validation failed',
       'Mihomo routing mismatch'
     ]) assert(runtimeChecker.includes(marker),`${label}: Mihomo runtime checker lost assertion: ${marker}`);
-    const gate=read('scripts/check-config.sh');
-    for(const marker of ['"$root"/scripts/*.js','node --check "$js_file"','[[ -f "$mihomo_check" ]]','node "$sync_ai_check" --check','node "$sync_proxy_groups_check" --check','bash "$external_test"','MIHOMO_BIN is not executable or available on PATH','MIHOMO_CONFIG_OUTPUT=','node "$mihomo_check" "$MIHOMO_BIN"'])
-      assert(gate.includes(marker),`${label}: check-config.sh lost M4 guard: ${marker}`);
+    const runner=read('scripts/run-checks.js');
+    for(const marker of ['function listJavaScriptFiles',"spawnSync(process.execPath, ['--check', file]",'validateCheckPlan(root)','resolveExecutable(mihomoBin)','MIHOMO_CONFIG_OUTPUT: configPath','Mihomo runtime verification','WESTDATA_CONFIG'])
+      assert(runner.includes(marker),`${label}: run-checks.js lost M4 guard: ${marker}`);
+    const plan=read('scripts/lib/check-plan.js');
+    for(const marker of ['scripts/sync-ai-rules.js','scripts/sync-proxy-groups.js','scripts/check-routing-hardening.js','scripts/check-external-dependencies.test.js','scripts/check-mihomo-runtime.js'])
+      assert(plan.includes(marker),`${label}: check-plan.js lost required task: ${marker}`);
 
     // Proxy group source must detect generated-output drift and recover in write mode.
     write('rules/proxy-groups.json',mutate('rules/proxy-groups.json',proxyGroups,'United States','USA'));
@@ -360,6 +347,10 @@ function runSuite(eol) {
     check('sync-version.js',[],0);
     check('sync-version.js',['--check'],0);
     check('check-version.js',[],0);
+
+    write('.github/workflows/check-config.yml',mutate('.github/workflows/check-config.yml',ciWorkflow,'windows-latest','macos-latest'));
+    check('check-version.js',[],1,'Windows runner');
+    write('.github/workflows/check-config.yml',ciWorkflow);
 
     write('README.md',mutatePattern('README.md',readme,/内部版本为 `v\d+\.\d+\.\d+`/,'内部版本为 `v9.9.9`'));
     check('check-version.js',[],1,'version mismatch');

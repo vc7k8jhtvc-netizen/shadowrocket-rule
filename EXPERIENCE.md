@@ -8,8 +8,8 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 
 - `WestData.conf`：节点、General / DNS / TUN、Host、URL Rewrite、MITM 与供应商基础设置；私人文件不得提交仓库。
 - `Shadowrocket_Routing.conf`：仅 Proxy Group 与 Rule，不含通用广告策略组或 Advertising 黑名单；AI 规则区块由 `rules/ai-rules.json` 同步生成。
-- `rules/ai-rules.json`：双端手工 AI 分流规则（OpenAI / 个人中转 / Exa / Tavily / Jina / Supabase / Hugging Face / Gemini / Grok / Claude / Canva）的单一数据源；通过 `node scripts/sync-ai-rules.js` 回写双端标记区块，由 `check-config.sh` 强制校验同步一致性。
-- `rules/proxy-groups.json`：双端 18 个策略组、候选顺序和地区节点筛选规则的单一数据源，通过 `node scripts/sync-proxy-groups.js` 生成 Shadowrocket 分组区块与 Clash 策略组和筛选器，由 `check-config.sh` 强制校验。
+- `rules/ai-rules.json`：双端手工 AI 分流规则（OpenAI / 个人中转 / Exa / Tavily / Jina / Supabase / Hugging Face / Gemini / Grok / Claude / Canva）的单一数据源；通过 `node scripts/sync-ai-rules.js` 回写双端标记区块，由 `scripts/run-checks.js` 按 `scripts/lib/check-plan.js` 中的任务清单强制校验同步一致性。
+- `rules/proxy-groups.json`：双端 18 个策略组、候选顺序和地区节点筛选规则的单一数据源，通过 `node scripts/sync-proxy-groups.js` 生成 Shadowrocket 分组区块与 Clash 策略组和筛选器，由 `scripts/run-checks.js` 强制校验。
 - `Adult.list`：两端“🔞 NSFW”分组共用的成人网站显式分流规则。
 - `YouTube.Enhance.Shadowrocket.sgmodule`：仅 YouTube 增强脚本、专属规则与两个专属 MITM 主机；不包含 CA 材料及通用 Advertising MITM 范围；脚本直接跟随 `Maasea/sgmodule` 的 `master` 分支。
 - Clash Verge Rev：保留订阅基础参数，通过扩展脚本重建策略组与规则，无通用广告 Providers；AI 规则区块由 `rules/ai-rules.json` 同步生成。
@@ -69,32 +69,40 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 ## 检查与发布
 
 ```bash
-bash scripts/check-config.sh
+npm run check
 ```
 
 安装了 Mihomo 二进制时，可传入路径额外执行运行时验证。
 
 ```bash
-MIHOMO_BIN=/path/to/mihomo bash scripts/check-config.sh
+MIHOMO_BIN=/path/to/mihomo npm run check
 ```
 
 需要本地订阅检查时：
 
 ```bash
-WESTDATA_CONFIG=/path/to/WestData.conf bash scripts/check-config.sh
+WESTDATA_CONFIG=/path/to/WestData.conf npm run check
+```
+
+PowerShell 示例：
+
+```powershell
+$env:MIHOMO_BIN = "C:\path\to\mihomo.exe"
+$env:WESTDATA_CONFIG = "C:\private\WestData.conf"
+npm run check
 ```
 
 检查覆盖：Routing 仅包含 include/Proxy Group/Rule；`rules/ai-rules.json` 单一数据源语法、防冲突及双端同步（`check-routing-hardening.js` 与 `check-claude-routing.js` 直接从该源推导规则清单，同时独立强制安全红线、顺序与代表性正负匹配样本）；`Adult.list` 严格域名语法、内部去重、与主规则防重和双端引用；共享 CDN `cdn.auth0.com` 不得被全局捕获至 AI；无旧 Global、Advertising、Custom 与 OpenAI Voice 运行时配置回归；DeepSeek/OpenAI/Gemini/Grok/Claude/Canva/Exa/Tavily/Jina/Supabase/Hugging Face 及全部非 AI 规则序列（含“💻 开发工具”13 条内联域名与“🎬 Netflix”）双端一致；兜底完整；组名称、默认出口及顺序；YouTube 专属 MITM 最小范围、`master` 上游脚本路径及参数；当前树及未忽略未跟踪文件的敏感信息（支持无 `.git` 回退）；Routing / Clash 脚本 / README / CHANGELOG 版本一致；Clash 域名 Provider（`Apple_Domain.yaml` / `China_Domain.yaml`）、Netflix 古典 Provider（`Netflix_Classical.yaml`）、古典规则集（含 `Netflix` 与 `Adult`）`no-resolve` 与 `GEOIP` 语义、YAML 空值容忍及 Windows 缓存路径碰撞隔离；以及离线外部依赖回归测试。CI 另用 Mihomo 核心验证合成配置、本地文本规则集加载、真实规则匹配（含 `DOMAIN-WILDCARD`、`Netflix`、`fake-ip-filter-mode: rule` 与 `ntp.dialer-proxy`）、全链路 `GEOIP` 前无提前 DNS 查询及空节点组安全性。静态/CI 通过并不等于真实设备播放或误杀复测完成。
 
-无 Git Bash 的 Windows 环境可用 `BASH_SYNTAX_CHECK=/path/to/shfmt.exe` 让负例套件以 `shfmt -ln=bash` 解析 shell；CI 未设置该变量时仍使用 `bash -n`。
+项目门禁不依赖 Bash；快速、完整、并行和外部依赖回归均由 Node.js 统一编排。若未来重新引入 shell 兼容脚本，负例套件仍支持以 `BASH_SYNTAX_CHECK=/path/to/shfmt.exe` 指定外部 shell 解析器。
 
-本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；`bash -n` 与离线单测覆盖外部依赖脚本；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，默认本地门禁只做语法检查。设置 MIHOMO_BIN 后，会生成测试配置并运行 Mihomo 核心验证和端到端路由回归。
+本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；外部依赖巡检器由 Node.js 离线负例覆盖；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，默认本地门禁只做语法检查。设置 MIHOMO_BIN 后，会生成测试配置并运行 Mihomo 核心验证和端到端路由回归。
 
 修改内部版本时只编辑 `config.json` 的 `scriptVersion`，运行 `npm run version:sync` 同步 `package.json`、Routing / Clash 头部、Clash 运行常量和 README，再补充当前 CHANGELOG 版本段；`check-version.js` 与 `sync-version.js --check` 共同强制所有派生位置一致。
 
 回归还覆盖订阅依赖的名称冲突、传递引用、`listeners` / `tunnels` 出口引用、孤立 `sub-rules` 清理、YAML 空值 `null` 容忍、非数组 `proxies` 拒绝、DNS `#策略组` 与 `#RULES` 标签、混合 `nameserver-policy` 键、Windows 大小写/反斜杠缓存路径隔离与 `fake-ip-filter` 引用，以及 Vertex 区域规则锚定（拒绝 `DOMAIN-KEYWORD`）与共享 Google 主机排除；Mihomo 验证依赖配置转换前后及本地文本规则集均可加载并准确命中目标策略组。敏感信息白名单仅豁免匹配到的占位值，且空 CA 字段不跳过同行扫描；YouTube response/init 缺失 argument 时拒绝通过；YouTube 脚本若重新固定到 40 位 commit SHA 也必须被拒绝。
 
-负例回归的 fixtures 由 `git ls-files -z --cached --others --exclude-standard` 动态生成，涵盖仓库跟踪文件及未忽略的新文件，避免新增校验器被手写清单遗漏；LF 与 CRLF 两种换行下均对全部 JS 校验器执行 `node --check`；shell 门禁在 LF 轮直接执行 `bash -n`，CRLF 轮因 Linux bash 无法解析 CRLF 脚本（正是 `.gitattributes` 固定 `eol=lf` 的原因）改为对归一化 LF 副本执行 `bash -n`，并断言副本不含 `\r`。`check-routing-hardening.js` 有独立漂移与注释绕过负例；`check-mihomo-runtime.js`（依赖 CI 下载并校验的 Mihomo 二进制）与 `check-config.sh`（在本套件内执行会递归）不实际运行，改以源码级断言锁定关键运行时断言及 M4 的遍历式语法门禁，防止被静默削弱。该源码级断言不能替代 CI 的实际运行时回归。
+负例回归的 fixtures 由 `git ls-files -z --cached --others --exclude-standard` 动态生成，涵盖仓库跟踪文件及未忽略的新文件，避免新增校验器被手写清单遗漏；LF 与 CRLF 两种换行下均对全部 JS 校验器执行 `node --check`；纯 Node.js 门禁在 LF 与 CRLF 两种检出一致运行；仓库仍以 `.gitattributes` 固定 `eol=lf`，避免未来引入的脚本或文本夹具产生平台差异。`check-routing-hardening.js` 有独立漂移与注释绕过负例；`check-mihomo-runtime.js`（依赖 CI 下载并校验的 Mihomo 二进制）与 `run-checks.js`（在本套件内执行会递归）不实际运行，改以源码级断言锁定关键运行时断言、任务注册表和 M4 的遍历式语法门禁，防止被静默削弱。该源码级断言不能替代 CI 的实际运行时回归。
 
 GitHub Actions 的 `Check external dependencies` 每日独立运行在线巡检：实际下载当前模块引用的 Maasea `master` YouTube 脚本，并检查 Shadowrocket / Clash 当前引用的 Blackmatrix 规则源可达性与基础结构（含 Clash 域名规则集 `+.` 语法校验）；PR 与 `main` 推送仅运行离线 mock 回归，避免临时网络故障阻塞正常提交。该巡检不能替代真实客户端行为验证。
 

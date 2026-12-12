@@ -10,51 +10,79 @@
 ## 快速开始
 
 ### 环境要求
-- Node.js >= 20.0.0
-- bash（对于 Windows 用户，推荐使用 Git Bash 或 WSL）
-- 可选：Mihomo 二进制文件（用于完整验证）
+- Node.js >= 20.0.0（无第三方依赖，不需要 `npm install`）
+- Git（用于负例夹具枚举和版本管理）
+- 可选：Mihomo 二进制文件（用于完整运行时验证）
 
-### 安装
+项目脚本统一使用 Node.js，可在 PowerShell、CMD、bash、macOS 和 Linux 中直接运行，不再要求 Git Bash / WSL。
+
+### 获取仓库
 ```bash
-# 克隆仓库
 git clone https://github.com/vc7k8jhtvc-netizen/shadowrocket-rule.git
 cd shadowrocket-rule
-
-# 安装依赖（实际上这个项目只用内置模块，但有 npm scripts）
-npm install  # 可选，仅用于获得 npm scripts 提示
+node --version  # 应 >= 20.0.0
 ```
 
-### 快速验证（本地，10 秒）
-验证规则语法和基本一致性，不需要 Mihomo：
+### 快速验证（本地，约 3–5 秒）
+验证 JavaScript 语法、生成区块同步和核心路由一致性，不需要 Mihomo：
 ```bash
 npm run check:quick
 ```
 
-### 完整验证（本地，30+ 秒）
-包括 Shadowrocket 和 Clash 的配置校验：
+### 完整验证（本地，约 30–50 秒）
+包括 Shadowrocket、Clash、敏感信息、外部依赖离线回归和 LF/CRLF 负例测试：
 ```bash
 npm run check
 ```
 
 ### 完整验证（含 Mihomo 运行时）
-如果安装了 Mihomo，可以进行端到端路由测试：
-```bash
-export MIHOMO_BIN=/path/to/mihomo
+如果安装了 Mihomo，可以进行端到端路由测试。
+
+PowerShell：
+```powershell
+$env:MIHOMO_BIN = "C:\path\to\mihomo.exe"
 npm run check
 ```
 
-### 并行化验证（快速）
-使用并行执行加速本地检查：
+bash / zsh：
+```bash
+MIHOMO_BIN=/path/to/mihomo npm run check
+```
+
+### 并行化验证
+并行执行相互独立的完整检查；Node 编排在 Windows 和 Linux 上使用同一套命令：
 ```bash
 npm run check:parallel
 ```
+
+### 一次同步所有派生文件
+修改版本、AI 规则或策略组后，可统一执行：
+```bash
+npm run sync
+```
+该命令按顺序同步版本元数据、AI 规则区块和策略组区块。
+
+### 维护命令矩阵
+
+| 命令 | 用途 | 需要网络 | 需要 Mihomo |
+|---|---|---:|---:|
+| `npm run sync` | 同步全部生成区块与版本元数据 | 否 | 否 |
+| `npm run check:quick` | 语法、同步和核心路由快速门禁 | 否 | 否 |
+| `npm run check` | 完整静态、敏感信息与负例门禁 | 否 | 可选 |
+| `npm run check:parallel` | 与完整检查相同，并行执行独立任务 | 否 | 可选 |
+| `npm test` | 验证器 LF/CRLF 回归与边界场景 | 否 | 否 |
+| `npm run test:external` | 离线验证外部依赖巡检器 | 否 | 否 |
+| `node scripts/check-external-dependencies.js` | 手工巡检真实上游依赖 | 是 | 否 |
 
 ---
 
 ## 共享检查模块
 
+`scripts/run-checks.js` 是所有本地与 CI 门禁的统一入口；`scripts/lib/check-plan.js` 集中登记任务、执行顺序和必需文件。新增检查器时应先加入任务注册表，再实现具体校验，避免入口脚本重复维护清单。
+
 `scripts/lib/` 提供所有检查脚本共用的基础能力：
 
+- `check-plan.js`：快速 / 完整检查任务注册表与必需输入文件清单。
 - `project-config.js`：读取 `config.json`，统一脚本、Mihomo 和最低环境版本。
 - `domain-format-validator.js`：AI 域名语法解析、域名匹配和代表性样本生成。
 - `ai-rules-loader.js`：加载并校验 `rules/ai-rules.json`，是同步器和检查器共用的唯一加载入口。
@@ -148,29 +176,32 @@ npm run check:parallel
 ## 检查脚本说明
 
 ### 快速检查（`check:quick`）
-- ✅ 语法校验（JavaScript 和 bash）
-- ✅ AI 规则同步检查
-- ✅ 策略组同步检查
-- ✅ Shadowrocket 配置格式检查
-- ⏱️ 耗时：10-15 秒
+- ✅ 全仓库 JavaScript 语法校验
+- ✅ AI 规则、策略组和版本元数据同步检查
+- ✅ Shadowrocket 配置格式、Claude 路由与版本一致性检查
+- ⏱️ 耗时：约 3–5 秒
 
 ### 完整检查（`check`）
 包括快速检查的全部内容，加上：
-- ✅ Clash 脚本校验
-- ✅ 双端一致性检查
+- ✅ Clash 脚本与边界场景校验
+- ✅ 双端一致性、YouTube 模块和路由硬化检查
 - ✅ 敏感数据检查
-- ✅ 外部依赖巡检
-- ✅ 负例回归测试（LF/CRLF）
-- ⏱️ 耗时：30-50 秒
+- ✅ 外部依赖离线负例回归
+- ✅ 验证器 LF/CRLF 双换行回归
+- ⏱️ 耗时：约 30–50 秒
 
 ### 并行化检查（`check:parallel`）
-与完整检查相同，但会并行执行相互独立的检查；负例回归的 LF/CRLF 两套夹具也使用两个工作进程：
-- ⏱️ 耗时：约 30-50 秒；Linux CI 通常收益更明显，Windows Git Bash 受进程启动开销影响可能接近串行
+与完整检查相同，但会并行执行相互独立的检查；任务清单与日志顺序仍由 `check-plan.js` 统一控制。
 
 ### Mihomo 运行时检查
 需要 Mihomo 二进制文件，进行端到端路由验证：
 ```bash
-export MIHOMO_BIN=/path/to/mihomo
+MIHOMO_BIN=/path/to/mihomo npm run check
+```
+
+Windows PowerShell：
+```powershell
+$env:MIHOMO_BIN = "C:\path\to\mihomo.exe"
 npm run check
 ```
 
@@ -253,8 +284,8 @@ node scripts/check-routing-hardening.js
 
 在提交 Pull Request 前，确保：
 
-- [ ] 运行 `npm run check` 通过所有检查
-- [ ] 修改了 `rules/ai-rules.json` 或 `rules/proxy-groups.json` 后，已运行相应的 `npm run sync:*` 脚本
+- [ ] 运行 `npm run sync` 后，再运行 `npm run check` 并通过所有检查
+- [ ] 修改 `rules/ai-rules.json` 或 `rules/proxy-groups.json` 后，已运行 `npm run sync`
 - [ ] 更新了 `CHANGELOG.md`
 - [ ] 没有引入新的硬编码版本号（如果修改了版本，更新 `config.json`）
 - [ ] 确保没有提交敏感信息（私人订阅链接、API 密钥等）

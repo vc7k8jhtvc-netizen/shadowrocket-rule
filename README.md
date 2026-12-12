@@ -1,6 +1,6 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.44`。策略组定义由 `rules/proxy-groups.json` 统一维护，v2.7.43 已移除双端的 `📺 Apple TV` 策略组及其专用规则集。**
+适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.45`。策略组定义由 `rules/proxy-groups.json` 统一维护，v2.7.43 已移除双端的 `📺 Apple TV` 策略组及其专用规则集。**
 
 ## Shadowrocket
 
@@ -132,12 +132,13 @@ Windows 覆盖安装前仍需先完全退出客户端。
 
 ## 维护
 
-本地已有 Mihomo 二进制时，可设置 `MIHOMO_BIN=/path/to/mihomo` 运行 `bash scripts/check-config.sh`，额外执行核心配置验证和端到端路由回归。
+本地已有 Mihomo 二进制时，可设置 `MIHOMO_BIN=/path/to/mihomo` 后运行 `npm run check`，额外执行核心配置验证和端到端路由回归。Windows PowerShell 可先执行 `$env:MIHOMO_BIN = "C:\path\to\mihomo.exe"`。
 
 - [开发指南](DEVELOPMENT.md)
 - [维护约定](EXPERIENCE.md)
 - [故障排查](TROUBLESHOOTING.md)
 - [变更记录](CHANGELOG.md)
 - [安全说明](SECURITY.md)
+- [开源许可证](LICENSE)
 
-修改 AI 手工规则时编辑 `rules/ai-rules.json` 后运行 `node scripts/sync-ai-rules.js` 同步双端；本地发布前运行 `bash scripts/check-config.sh`；私人订阅可使用 `WESTDATA_CONFIG=/path/to/WestData.conf bash scripts/check-config.sh` 单独校验，但不得提交到仓库。GitHub Actions 另每日检查 Maasea YouTube 脚本与 Blackmatrix 关键规则源的可达性和基础结构。
+修改 AI 手工规则时编辑 `rules/ai-rules.json` 后运行 `npm run sync` 同步全部派生文件；本地发布前运行 `npm run check`；私人订阅可设置 `WESTDATA_CONFIG=/path/to/WestData.conf` 后运行 `npm run check` 单独校验，但不得提交到仓库。GitHub Actions 另每日检查 Maasea YouTube 脚本与 Blackmatrix 关键规则源的可达性和基础结构。

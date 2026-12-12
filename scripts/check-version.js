@@ -65,6 +65,16 @@ try {
   if (!workflow.includes('./.github/actions/setup-mihomo')) {
     fail('CI workflow must use the shared setup-mihomo action');
   }
+  if (!workflow.includes('node scripts/run-checks.js --parallel')) {
+    fail('CI workflow must use the shared Node.js check runner');
+  }
+  if (!workflow.includes('windows-latest')) {
+    fail('CI workflow must retain a Windows runner');
+  }
+  const nodeMajor = config.nodeMinVersion.split('.')[0];
+  if (!workflow.includes("node: '" + nodeMajor + "'")) {
+    fail('CI workflow minimum Node.js version must match config.json (' + nodeMajor + ')');
+  }
   if (workflow.includes(config.mihomoVersion) || workflow.includes(config.mihomoChecksum)) {
     fail('CI workflow must not hardcode the Mihomo version or checksum');
   }

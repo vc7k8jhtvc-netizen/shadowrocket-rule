@@ -16,17 +16,35 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: '20'
+            runtime: false
+          - os: ubuntu-latest
+            node: '22'
+            runtime: true
+          - os: windows-latest
+            node: '20'
+            runtime: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node }}
       - name: Setup cached Mihomo
+        if: matrix.runtime
         id: mihomo
         uses: ./.github/actions/setup-mihomo
-      - name: Run static, edge-case and Mihomo runtime checks
+      - name: Run static and regression checks
+        if: ${{ !matrix.runtime }}
+        run: node scripts/run-checks.js --parallel
+      - name: Run static, regression and Mihomo runtime checks
+        if: ${{ matrix.runtime }}
         env:
           MIHOMO_BIN: ${{ steps.mihomo.outputs.bin }}
-        run: bash scripts/check-config-parallel.sh
+        run: node scripts/run-checks.js --parallel

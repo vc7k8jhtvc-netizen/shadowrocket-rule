@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+- 内部版本升至 `v2.7.45`：
+  - 将快速、完整、并行门禁统一迁移到 Node.js：新增 `scripts/run-checks.js` 与 `scripts/lib/check-plan.js`，集中维护必需文件、任务清单和执行模式，`npm run check*` 不再依赖 Bash、Git Bash 或 WSL。
+  - 将外部依赖巡检和离线负例由 Shell 迁移到 `scripts/check-external-dependencies.js` / `scripts/check-external-dependencies.test.js`，保留 Maasea YouTube 脚本、Blackmatrix 规则集结构、`+.` 域名语法和错误内容检测；删除 5 个重复 Shell 入口。
+  - 新增统一 `npm run sync` 与 `npm run test:external`；CI 扩展为 Ubuntu Node.js 20/22 与 Windows Node.js 20 矩阵，仅 Ubuntu Node.js 22 执行 Mihomo 运行时验证。
+  - 新增 `.editorconfig`、MIT `LICENSE`、GitHub Actions Dependabot 周更配置、PR 验证模板和本地工具输出忽略规则；同步更新开发、排障与维护文档。
+
 - 内部版本升至 `v2.7.44`：
   - 新增 `rules/proxy-groups.json` 作为双端策略组和节点筛选规则的单一数据源，`sync-proxy-groups.js` 生成 Shadowrocket 配置区块及 Clash 策略组；本地门禁校验生成文件同步状态。
   - 为 Apple TV 组、Provider 和规则集的双端回流补齐负例回归，回归夹具纳入未暂存且未忽略的新文件。

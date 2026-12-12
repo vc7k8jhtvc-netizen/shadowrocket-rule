@@ -11,3 +11,14 @@ private/
 .env
 .env.*
 !.env.example
+
+# Editor / OS artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local tooling output
+node_modules/
+coverage/
+*.log

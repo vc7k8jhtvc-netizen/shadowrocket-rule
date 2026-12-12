@@ -162,16 +162,12 @@ grep "^#" Shadowrocket_Routing.conf | grep -E "\[Proxy Group\]" -A 20
 ## 外部依赖问题
 
 ### Q: "external dependency check failed"
-**A:** 外部规则集下载失败
-```bash
-# 通常是网络问题，可以：
-# 1. 检查网络连接
-# 2. 重试检查
-npm run check
-
-# 3. 如果持续失败，检查 CI 日志看是否是上游服务问题
-# （.github/workflows/check-external-dependencies.yml）
+**A:** 本地 `npm run check` 默认只运行离线 mock 回归，不会访问外部网络；每日在线巡检由 GitHub Actions 执行。需要手工验证上游可达性时：
+```powershell
+node scripts/check-external-dependencies.js
 ```
+如果在线巡检失败，先检查网络与上游仓库状态，再查看
+`.github/workflows/check-external-dependencies.yml` 的日志。
 
 ---
 
@@ -217,11 +213,10 @@ npm run check:quick
 ## Windows 特定问题
 
 ### Q: bash: command not found
-**A:** Windows 上没有安装 bash
-**解决方案：**
-- 安装 Git for Windows（包含 Git Bash）
-- 或安装 WSL（Windows Subsystem for Linux）
-- 或使用 PowerShell（某些脚本可能需要适配）
+**A:** 当前项目的本地门禁已统一为 Node.js，不再要求 Bash、Git Bash 或 WSL。
+- 确认 Node.js >= 20.0.0：`node --version`
+- 拉取最新 `main` 后重新运行 `npm run check`
+- 只有使用历史版本或自行新增的 shell 脚本时才需要额外 shell 环境
 
 ---
 
