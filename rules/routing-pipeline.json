@@ -1,0 +1,174 @@
+{
+  "$comment": "非 AI 分流管线与上游规则集单一数据源；修改后运行 `node scripts/sync-routing-pipeline.js` 同步至 Shadowrocket_Routing.conf 与 Clash_Verge_Rev_Script.js。",
+  "blackmatrixBase": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule",
+  "selfRawBase": "https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main",
+  "providers": [
+    { "id": "Lan", "kind": "blackmatrix-classical", "source": "Lan" },
+    { "id": "Apple", "kind": "blackmatrix-classical", "source": "Apple", "comment": "Apple 与 China 均同时挂载 classical + domain 两套规则集，与小火箭保持一致" },
+    { "id": "Apple_Domain", "kind": "blackmatrix-domain", "source": "Apple" },
+    { "id": "Microsoft", "kind": "blackmatrix-classical", "source": "Microsoft" },
+    { "id": "GitHub", "kind": "blackmatrix-classical", "source": "GitHub" },
+    { "id": "Telegram", "kind": "blackmatrix-classical", "source": "Telegram" },
+    { "id": "Twitter", "kind": "blackmatrix-classical", "source": "Twitter" },
+    { "id": "Instagram", "kind": "blackmatrix-classical", "source": "Instagram" },
+    { "id": "TikTok", "kind": "blackmatrix-classical", "source": "TikTok" },
+    { "id": "YouTube", "kind": "blackmatrix-classical", "source": "YouTube" },
+    { "id": "Netflix", "kind": "blackmatrix-classical", "source": "Netflix", "clashFileName": "Netflix_Classical", "comment": "上游 Clash/Netflix/Netflix.yaml 不含 IP 段；改用 Netflix_Classical.yaml 与小火箭 Netflix.list 保持一致" },
+    { "id": "Google", "kind": "blackmatrix-classical", "source": "Google" },
+    { "id": "Adult", "kind": "self-text", "fileName": "Adult.list", "comment": "本仓库自维护的 NSFW 文本格式规则列表" },
+    { "id": "China", "kind": "blackmatrix-classical", "source": "China" },
+    { "id": "China_Domain", "kind": "blackmatrix-domain", "source": "China" }
+  ],
+  "preAi": [
+    {
+      "id": "lan",
+      "shadowrocketHeading": "局域网",
+      "clashComment": "局域网及高优先级直连",
+      "entries": [
+        { "kind": "rule-set", "provider": "Lan", "policy": "DIRECT", "noResolve": true }
+      ]
+    },
+    {
+      "id": "china-ai",
+      "shadowrocketHeading": "国内 AI",
+      "shadowrocketComments": ["DeepSeek 保持直连。"],
+      "entries": [
+        { "kind": "inline", "rule": "DOMAIN-SUFFIX,deepseek.com,DIRECT" }
+      ]
+    }
+  ],
+  "postAi": [
+    {
+      "id": "system-and-dev",
+      "shadowrocketHeading": "系统与开发",
+      "groups": [
+        {
+          "shadowrocketComment": "Apple",
+          "clashComment": "Apple 与 Microsoft 生态服务",
+          "entries": [
+            { "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple", "noResolve": true },
+            { "kind": "domain-set", "provider": "Apple_Domain", "policy": "🍎 Apple" }
+          ]
+        },
+        {
+          "shadowrocketComment": "Microsoft",
+          "entries": [
+            { "kind": "rule-set", "provider": "Microsoft", "policy": "🪟 Microsoft", "noResolve": true }
+          ]
+        },
+        {
+          "shadowrocketComment": "开发工具与常用资料（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等）",
+          "clashComment": "开发工具与技术资料站点",
+          "entries": [
+            { "kind": "rule-set", "provider": "GitHub", "policy": "💻 开发工具", "noResolve": true },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.io,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.com,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,dhi.io,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,stackoverflow.com,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,sstatic.net,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,gitlab.com,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,gitlab-static.net,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,pypi.org,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,pythonhosted.org,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,wikipedia.org,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,wikimedia.org,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,hero-sms.com,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,greasyfork.org,💻 开发工具" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "messaging-and-social",
+      "shadowrocketHeading": "通讯与社交",
+      "groups": [
+        {
+          "shadowrocketComment": "Telegram",
+          "clashComment": "即时通讯与字节跳动国内服务直连（置于 TikTok 前以防误走代理）",
+          "entries": [
+            { "kind": "rule-set", "provider": "Telegram", "policy": "✈️ Telegram", "noResolve": true }
+          ]
+        },
+        {
+          "shadowrocketComment": "字节跳动（中国大陆）",
+          "entries": [
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,bytedance.com,DIRECT" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,bytedance.net,DIRECT" }
+          ]
+        },
+        {
+          "shadowrocketComment": "社交媒体（X / Instagram / TikTok）",
+          "clashComment": "社交媒体、流媒体与 Google 搜索",
+          "entries": [
+            { "kind": "rule-set", "provider": "Twitter", "policy": "📱 社交媒体", "noResolve": true },
+            { "kind": "rule-set", "provider": "Instagram", "policy": "📱 社交媒体", "noResolve": true },
+            { "kind": "rule-set", "provider": "TikTok", "policy": "📱 社交媒体", "noResolve": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "video-and-google",
+      "shadowrocketHeading": "视频与 Google",
+      "groups": [
+        {
+          "shadowrocketComment": "YouTube",
+          "entries": [
+            { "kind": "rule-set", "provider": "YouTube", "policy": "▶️ YouTube", "noResolve": true }
+          ]
+        },
+        {
+          "shadowrocketComment": "Netflix",
+          "entries": [
+            { "kind": "rule-set", "provider": "Netflix", "policy": "🎬 Netflix", "noResolve": true }
+          ]
+        },
+        {
+          "shadowrocketComment": "Google 非 AI 服务",
+          "entries": [
+            { "kind": "rule-set", "provider": "Google", "policy": "🔎 Google", "noResolve": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nsfw",
+      "shadowrocketHeading": "NSFW",
+      "groups": [
+        {
+          "shadowrocketComment": "Adult.list",
+          "clashComment": "NSFW 内容分流",
+          "entries": [
+            { "kind": "rule-set", "provider": "Adult", "policy": "🔞 NSFW", "noResolve": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "china",
+      "shadowrocketHeading": "中国大陆",
+      "groups": [
+        {
+          "clashComment": "中国大陆规则集、境内 IP 直连及最终兜底策略",
+          "entries": [
+            { "kind": "rule-set", "provider": "China", "policy": "DIRECT", "noResolve": true },
+            { "kind": "domain-set", "provider": "China_Domain", "policy": "DIRECT" },
+            { "kind": "inline", "rule": "GEOIP,CN,DIRECT" }
+          ]
+        }
+      ]
+    }
+  ],
+  "terminal": {
+    "shadowrocketHeading": "显式终结",
+    "shadowrocketComments": ["未命中域名与 IP 进入兜底，避免执行 WestData 的旧规则。"],
+    "shadowrocket": [
+      "DOMAIN-WILDCARD,*,🐟 漏网之鱼",
+      "IP-CIDR,0.0.0.0/0,🐟 漏网之鱼,no-resolve",
+      "IP-CIDR,::/0,🐟 漏网之鱼,no-resolve"
+    ],
+    "clash": [
+      "MATCH,🐟 漏网之鱼"
+    ]
+  }
+}

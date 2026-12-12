@@ -2,17 +2,17 @@
 'use strict';
 
 const { getSection } = require('./ai-rules-loader');
-const { matchDomainRule } = require('./domain-format-validator');
+const { matchDomainRule, matchFirstRule, sampleHostForRule } = require('./domain-format-validator');
 const {
   CANVA_SUFFIX_PATTERN,
   GEMINI_NEGATIVE_HOSTS,
   SHARED_GOOGLE_HOSTS,
   SHARED_SAAS_HOSTS,
-  assertAbsentFromAi,
-  assertRoutedToAi
+  assertAbsentFromAi
 } = require('./shared-saas-checker');
 
 const EXPECTED_SECTION_IDS = ['openai', 'personal-relay', 'ai-search', 'ai-platforms', 'gemini', 'grok', 'claude', 'canva'];
+const CLAUDE_NEGATIVE_HOSTS = ['unrelated.example', 'fakeclaude.ai.evil.example', 'cdn.jsdelivr.net', 'deepseek.com'];
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -32,6 +32,7 @@ function checkAiRouting(context, aiRules) {
 
   assert(JSON.stringify(aiRules.sections.map(section => section.id)) === JSON.stringify(EXPECTED_SECTION_IDS),
     'rules/ai-rules.json section layout drift');
+  assert(context.routing.includes('include = WestData.conf'), 'WestData include must be preserved');
 
   // Shared SaaS/CDN dependencies must never be globally captured by AI.
   for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
@@ -162,6 +163,32 @@ function checkAiRouting(context, aiRules) {
     }
   }
 
+  // Claude / Anthropic dedicated routing assertions (consolidated from legacy check-claude-routing.js).
+  const claudeRules = sectionRules(aiRules, 'claude');
+  for (const rule of claudeRules) {
+    assert(rule.endsWith(',🤖 AI') && !rule.startsWith('DOMAIN-KEYWORD,'),
+      'Claude rules must route dedicated domains to AI: ' + rule);
+  }
+  const claudePositiveHosts = claudeRules.map(sampleHostForRule).filter(Boolean);
+  const grokLastRule = grokRules[grokRules.length - 1];
+  for (const [name, rules] of clients) {
+    const first = rules.indexOf(claudeRules[0]);
+    const last = rules.indexOf(claudeRules[claudeRules.length - 1]);
+    assert(first !== -1 && last !== -1, name + ' Claude rules missing');
+    const grokLast = rules.indexOf(grokLastRule);
+    assert(grokLast !== -1 && first > grokLast, name + ' Claude rules must follow Grok');
+    const apple = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/Apple\/Apple\.list|,Apple,🍎 Apple)/.test(rule));
+    assert(apple !== -1 && apple > last, name + ' Claude rules must precede Apple and China/fallback');
+    assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(claudeRules),
+      name + ' Claude rules must remain contiguous and complete');
+    for (const host of claudePositiveHosts) {
+      assert(matchFirstRule(rules, host) === '🤖 AI', name + ' Claude host not routed through AI: ' + host);
+    }
+    for (const host of CLAUDE_NEGATIVE_HOSTS) {
+      assert(matchFirstRule(rules, host) !== '🤖 AI', name + ' unintended Claude-related AI match: ' + host);
+    }
+  }
+
   const expectedCanvaRules = sectionRules(aiRules, 'canva');
   assert(expectedCanvaRules.includes('DOMAIN-SUFFIX,canva.cn,DIRECT'),
     'Canva dedicated-domain rules must keep canva.cn DIRECT');
@@ -176,7 +203,6 @@ function checkAiRouting(context, aiRules) {
     assert(policy === expectedPolicy, 'Canva dedicated-domain rules must keep .cn DIRECT and global AI: ' + rule);
   }
 
-  const claudeRules = sectionRules(aiRules, 'claude');
   for (const [name, rules] of clients) {
     const apple = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/Apple\/Apple\.list|,Apple,🍎 Apple)/.test(rule));
     assert(apple !== -1, name + ' Apple routing rule missing');
@@ -197,7 +223,11 @@ function checkAiRouting(context, aiRules) {
       name + ' Canva rules must remain contiguous');
   }
 
+  const manualAi = rules => rules.filter(rule => rule.startsWith('DOMAIN') && rule.endsWith(',🤖 AI'));
+  assert(JSON.stringify(manualAi(context.routingRules)) === JSON.stringify(manualAi(clash.rules)),
+    'Manual AI routing parity between clients');
+
   return { clash, allAiSourceRules };
 }
 
-module.exports = { EXPECTED_SECTION_IDS, checkAiRouting, sectionRules };
+module.exports = { CLAUDE_NEGATIVE_HOSTS, EXPECTED_SECTION_IDS, checkAiRouting, sectionRules };

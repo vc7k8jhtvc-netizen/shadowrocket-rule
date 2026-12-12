@@ -4,56 +4,56 @@ Logger.installProcessHandlers(logger, 'FAIL');
 
 const fs = require('fs');
 const path = require('path');
+const { activeLines, extractSection, listSectionNames, parseProxyGroups } = require('./lib/conf-parser');
+const { getShadowrocketNonAiRules, loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 
 const root = path.resolve(__dirname, '..');
 const routing = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
 const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
 const configuredGroups = groupSpec.sections.flatMap(section => section.groups);
+const pipeline = loadRoutingPipeline({ root });
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
-function section(text, name) {
-  const escaped = name.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-  const match = text.match(new RegExp('(?:^|\\r?\\n)\\[' + escaped + '\\][ \\t]*\\r?\\n([\\s\\S]*?)(?=\\r?\\n\\[[^\\]]+\\]|$)'));
-  assert(match, 'missing [' + name + '] section');
-  return match[1];
-}
-function activeLines(text) {
-  return text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-}
+const sections = listSectionNames(routing);
+assert(JSON.stringify(sections) === JSON.stringify(['General', 'Proxy Group', 'Rule']),
+  'routing config must contain only [General], [Proxy Group] and [Rule]');
+assert(JSON.stringify(activeLines(extractSection(routing, 'General'))) === JSON.stringify(['include = WestData.conf']),
+  'routing [General] must only include WestData.conf');
 
-const sections = [...routing.matchAll(/^\[([^\]]+)\]$/gm)].map(match => match[1]);
-assert(JSON.stringify(sections) === JSON.stringify(['General','Proxy Group','Rule']), 'routing config must contain only [General], [Proxy Group] and [Rule]');
-assert(JSON.stringify(activeLines(section(routing,'General'))) === JSON.stringify(['include = WestData.conf']), 'routing [General] must only include WestData.conf');
-
-for (const forbidden of ['[Proxy]','[Host]','[URL Rewrite]','[MITM]','[Script]','dns-server','fallback-dns-server','tun-excluded-routes','skip-proxy','use-local-host-item-for-proxy','ca-passphrase','ca-p12']) {
+for (const forbidden of ['[Proxy]', '[Host]', '[URL Rewrite]', '[MITM]', '[Script]', 'dns-server', 'fallback-dns-server', 'tun-excluded-routes', 'skip-proxy', 'use-local-host-item-for-proxy', 'ca-passphrase', 'ca-p12']) {
   assert(!routing.includes(forbidden), 'routing config must not own base setting: ' + forbidden);
 }
 
-const groupLines = activeLines(section(routing,'Proxy Group'));
-const groups = new Map();
-for (const line of groupLines) {
-  const eq = line.indexOf('=');
-  assert(eq !== -1, 'invalid proxy group line');
-  const name = line.slice(0,eq).trim();
-  assert(!groups.has(name), 'duplicate proxy group: ' + name);
-  const parts = line.slice(eq + 1).split(',').map(x => x.trim());
-  assert(parts[0] === 'select', 'unsupported proxy group type: ' + name);
-  groups.set(name, parts.slice(1));
-}
+const { groups } = parseProxyGroups(routing);
 
 const expectedGroups = configuredGroups.map(group => group.name);
 assert(JSON.stringify([...groups.keys()]) === JSON.stringify(expectedGroups), 'proxy group display order changed unexpectedly');
 assert(!groups.has('🛑 广告拦截'), 'legacy Advertising group must be absent');
 assert(!groups.has('🧩 自定义'), 'removed Custom group must be absent');
 
-const expectedDefaults = {'🚀 默认代理':'🇭🇰 香港','🔞 NSFW':'🚀 默认代理','🐟 漏网之鱼':'🚀 默认代理','🤖 AI':'🇸🇬 新加坡','🍎 Apple':'DIRECT','🔎 Google':'🚀 默认代理','💻 开发工具':'🚀 默认代理','🪟 Microsoft':'DIRECT','📱 社交媒体':'🚀 默认代理','▶️ YouTube':'🚀 默认代理','🎬 Netflix':'🇸🇬 新加坡','✈️ Telegram':'🚀 默认代理'};
-for (const [name, expected] of Object.entries(expectedDefaults)) assert(groups.get(name)[0] === expected, name + ' default changed: expected ' + expected);
+const expectedDefaults = {
+  '🚀 默认代理': '🇭🇰 香港',
+  '🔞 NSFW': '🚀 默认代理',
+  '🐟 漏网之鱼': '🚀 默认代理',
+  '🤖 AI': '🇸🇬 新加坡',
+  '🍎 Apple': 'DIRECT',
+  '🔎 Google': '🚀 默认代理',
+  '💻 开发工具': '🚀 默认代理',
+  '🪟 Microsoft': 'DIRECT',
+  '📱 社交媒体': '🚀 默认代理',
+  '▶️ YouTube': '🚀 默认代理',
+  '🎬 Netflix': '🇸🇬 新加坡',
+  '✈️ Telegram': '🚀 默认代理'
+};
+for (const [name, expected] of Object.entries(expectedDefaults)) {
+  assert(groups.get(name)[0] === expected, name + ' default changed: expected ' + expected);
+}
 
-assert(JSON.stringify(groups.get('🎬 Netflix').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡','🇭🇰 香港','🏝️ 台湾','🇯🇵 日本','🇺🇸 美国','🚀 默认代理','👆 手动选择']), 'Netflix group options changed unexpectedly');
-assert(JSON.stringify(groups.get('🔞 NSFW').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']), 'NSFW group options changed unexpectedly');
+assert(JSON.stringify(groups.get('🎬 Netflix').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Netflix group options changed unexpectedly');
+assert(JSON.stringify(groups.get('🔞 NSFW').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择']), 'NSFW group options changed unexpectedly');
 const fullChoiceGroups = configuredGroups.filter(group => group.kind === 'fixed').map(group => group.name);
 for (const name of fullChoiceGroups) {
-  for (const choice of ['🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']) {
+  for (const choice of ['🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择']) {
     assert(groups.get(name).includes(choice), name + ' missing shared routing choice: ' + choice);
   }
 }
@@ -63,12 +63,16 @@ assert(groups.get('🐟 漏网之鱼').includes('👆 手动选择'), 'fallback 
 const expectedFilters = Object.fromEntries(configuredGroups
   .filter(group => group.kind !== 'fixed')
   .map(group => [group.name, group.filter]));
-for (const [name, filter] of Object.entries(expectedFilters)) assert(groups.get(name).includes('policy-regex-filter=' + filter), name + ' node filter changed unexpectedly');
+for (const [name, filter] of Object.entries(expectedFilters)) {
+  assert(groups.get(name).includes('policy-regex-filter=' + filter), name + ' node filter changed unexpectedly');
+}
 
 const groupEdges = new Map();
 for (const [name, options] of groups) {
   const members = options.filter(option => !option.includes('='));
-  for (const member of members) assert(groups.has(member) || ['DIRECT','REJECT'].includes(member), 'group references missing policy: ' + name + ' -> ' + member);
+  for (const member of members) {
+    assert(groups.has(member) || ['DIRECT', 'REJECT'].includes(member), 'group references missing policy: ' + name + ' -> ' + member);
+  }
   groupEdges.set(name, members.filter(member => groups.has(member)));
 }
 const visiting = new Set(), visited = new Set();
@@ -82,21 +86,21 @@ function visitGroup(name) {
 }
 for (const name of groups.keys()) visitGroup(name);
 
-const rules = activeLines(section(routing,'Rule'));
+const rules = activeLines(extractSection(routing, 'Rule'));
 assert(new Set(rules).size === rules.length, 'duplicate Shadowrocket rules detected');
 assert(!rules.some(rule => /Advertising|广告拦截/.test(rule)), 'legacy Advertising routing rule must be absent');
-const builtins = new Set(['DIRECT','REJECT']);
-const allowedRuleTypes = new Set(['DOMAIN','DOMAIN-SUFFIX','DOMAIN-WILDCARD','IP-CIDR','IP-CIDR6','GEOIP','RULE-SET','DOMAIN-SET']);
+const builtins = new Set(['DIRECT', 'REJECT']);
+const allowedRuleTypes = new Set(['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-WILDCARD', 'IP-CIDR', 'IP-CIDR6', 'GEOIP', 'RULE-SET', 'DOMAIN-SET']);
 for (const rule of rules) {
   const parts = rule.split(',');
   assert(allowedRuleTypes.has(parts[0]), 'unsupported Shadowrocket rule type: ' + rule);
-  let policy;
-  if (parts[0] === 'GEOIP') policy = parts[2];
-  else policy = parts[parts.length - 1] === 'no-resolve' ? parts[parts.length - 2] : parts[parts.length - 1];
+  const policy = parts[0] === 'GEOIP'
+    ? parts[2]
+    : (parts[parts.length - 1] === 'no-resolve' ? parts[parts.length - 2] : parts[parts.length - 1]);
   assert(builtins.has(policy) || groups.has(policy), 'rule references missing policy: ' + policy);
 }
 
-const adultMarker = 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Adult.list,🔞 NSFW';
+const adultMarker = `RULE-SET,${pipeline.providerMap.get('Adult').shadowrocketUrl},🔞 NSFW`;
 assert(rules.includes(adultMarker), 'Adult.list routing rule missing');
 assert(!routing.includes('/Custom.list'), 'removed Custom.list must be absent');
 assert(!routing.includes('/OpenAI_Voice.list'), 'removed OpenAI_Voice.list must be absent');
@@ -135,38 +139,19 @@ for (const item of parsedAdult) {
   }
 }
 
-const terminalRules = ['DOMAIN-WILDCARD,*,🐟 漏网之鱼','IP-CIDR,0.0.0.0/0,🐟 漏网之鱼,no-resolve','IP-CIDR,::/0,🐟 漏网之鱼,no-resolve'];
+const terminalRules = pipeline.terminal.shadowrocket;
 assert(!rules.some(rule => rule.startsWith('FINAL,')), 'Shadowrocket FINAL must not be used');
-assert(JSON.stringify(rules.slice(-3)) === JSON.stringify(terminalRules), 'explicit terminal rules must be the final three Shadowrocket rules');
+assert(JSON.stringify(rules.slice(-terminalRules.length)) === JSON.stringify(terminalRules),
+  'explicit terminal rules must be the final three Shadowrocket rules');
 
+// Verify full non-AI pipeline ordering plus key AI anchors.
+const expectedNonAi = getShadowrocketNonAiRules(pipeline);
 const requiredOrder = [
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Lan/Lan.list,DIRECT',
-  'DOMAIN-SUFFIX,deepseek.com,DIRECT',
+  ...expectedNonAi.slice(0, 2),
   'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
   'DOMAIN-SUFFIX,gemini.google,🤖 AI',
   'DOMAIN-SUFFIX,grok.com,🤖 AI',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple',
-  'DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple_Domain.list,🍎 Apple',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Microsoft/Microsoft.list,🪟 Microsoft',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/GitHub/GitHub.list,💻 开发工具',
-  'DOMAIN-SUFFIX,docker.io,💻 开发工具',
-  'DOMAIN-SUFFIX,pythonhosted.org,💻 开发工具',
-  'DOMAIN-SUFFIX,wikipedia.org,💻 开发工具',
-  'DOMAIN-SUFFIX,greasyfork.org,💻 开发工具',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Telegram/Telegram.list,✈️ Telegram',
-  'DOMAIN-SUFFIX,bytedance.com,DIRECT',
-  'DOMAIN-SUFFIX,bytedance.net,DIRECT',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Twitter/Twitter.list,📱 社交媒体',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Instagram/Instagram.list,📱 社交媒体',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/YouTube/YouTube.list,▶️ YouTube',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Netflix/Netflix.list,🎬 Netflix',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Google/Google.list,🔎 Google',
-  adultMarker,
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/China/China.list,DIRECT',
-  'DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/China/China_Domain.list,DIRECT',
-  'GEOIP,CN,DIRECT',
-  ...terminalRules
+  ...expectedNonAi.slice(2)
 ];
 let previous = -1;
 for (const marker of requiredOrder) {

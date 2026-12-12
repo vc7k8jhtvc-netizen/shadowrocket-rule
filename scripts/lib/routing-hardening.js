@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { activeLines, extractSection } = require('./conf-parser');
 const { matchDomainRule } = require('./domain-format-validator');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
@@ -13,18 +14,9 @@ function assert(ok, message) {
 }
 
 function parseRuleSection(text, name) {
-  const lines = text.split(/\r?\n/);
-  const marker = '[' + name + ']';
-  const start = lines.findIndex(line => line.trim() === marker);
-  assert(start !== -1, 'Shadowrocket ' + marker + ' section missing');
-  const rules = [];
-  for (let index = start + 1; index < lines.length; index++) {
-    const trimmed = lines[index].trim();
-    if (/^\[[^\]]+\]$/.test(trimmed)) break;
-    if (trimmed && !trimmed.startsWith('#')) rules.push(trimmed);
-  }
-  return rules;
+  return activeLines(extractSection(text, name));
 }
+
 function testNode(name, port = 8388) {
   return { name, type: 'ss', server: '127.0.0.1', port, cipher: 'aes-128-gcm', password: 'test-only' };
 }

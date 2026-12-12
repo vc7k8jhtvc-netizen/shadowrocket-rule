@@ -10,7 +10,8 @@ const logger = new Logger('[sync-all]');
 const tasks = [
   ['version metadata', 'scripts/sync-version.js'],
   ['AI rules', 'scripts/sync-ai-rules.js'],
-  ['proxy groups', 'scripts/sync-proxy-groups.js']
+  ['proxy groups', 'scripts/sync-proxy-groups.js'],
+  ['routing pipeline', 'scripts/sync-routing-pipeline.js']
 ];
 
 try {

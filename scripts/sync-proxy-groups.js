@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-const Logger = require('./lib/logger');
-const logger = new Logger('[sync-proxy-groups]');
-Logger.installProcessHandlers(logger, 'FAIL');
-
 
 const fs = require('fs');
 const path = require('path');
+const Logger = require('./lib/logger');
+const { syncTargets } = require('./lib/block-sync');
+
+const logger = new Logger('[sync-proxy-groups]');
+Logger.installProcessHandlers(logger, 'FAIL');
 
 const root = path.resolve(__dirname, '..');
 const sourcePath = path.join(root, 'rules', 'proxy-groups.json');
@@ -156,24 +157,6 @@ function renderClashGroups(sections) {
   return lines.join('\n');
 }
 
-function replaceBlock(content, beginMarker, endMarker, rendered, label) {
-  const normalized = content.replace(/\r\n/g, '\n');
-  const beginIndex = normalized.indexOf(beginMarker);
-  assert(beginIndex !== -1, label + ': missing generated-block begin marker');
-  assert(normalized.indexOf(beginMarker, beginIndex + beginMarker.length) === -1,
-    label + ': duplicate generated-block begin marker');
-
-  const endIndex = normalized.indexOf(endMarker);
-  assert(endIndex !== -1, label + ': missing generated-block end marker');
-  assert(normalized.indexOf(endMarker, endIndex + endMarker.length) === -1,
-    label + ': duplicate generated-block end marker');
-  assert(beginIndex < endIndex, label + ': generated-block end marker precedes begin marker');
-
-  const updated = normalized.slice(0, beginIndex) + beginMarker + '\n' + rendered + '\n' +
-    normalized.slice(endIndex);
-  return { updated, changed: updated !== normalized };
-}
-
 function main() {
   const args = process.argv.slice(2);
   const checkOnly = args.includes('--check');
@@ -204,16 +187,7 @@ function main() {
     }
   ];
 
-  const drifted = [];
-  const renderedFiles = new Map();
-  for (const target of targets) {
-    const current = renderedFiles.has(target.filePath)
-      ? renderedFiles.get(target.filePath)
-      : fs.readFileSync(target.filePath, 'utf8');
-    const result = replaceBlock(current, target.begin, target.end, target.rendered, target.label);
-    if (result.changed && checkOnly) drifted.push(target.label);
-    renderedFiles.set(target.filePath, result.updated);
-  }
+  const { drifted } = syncTargets(targets, { checkOnly, markerKind: 'generated-block' });
 
   if (checkOnly) {
     assert(drifted.length === 0,
@@ -222,7 +196,6 @@ function main() {
     return;
   }
 
-  for (const [filePath, content] of renderedFiles) fs.writeFileSync(filePath, content, 'utf8');
   logger.success('Synced proxy groups from rules/proxy-groups.json (' + groups.length + ' groups)');
 }
 

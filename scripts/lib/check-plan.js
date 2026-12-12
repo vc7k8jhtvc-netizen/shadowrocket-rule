@@ -14,7 +14,8 @@ const REQUIRED_FILES = Object.freeze([
   'README.md',
   'CHANGELOG.md',
   'rules/ai-rules.json',
-  'rules/proxy-groups.json'
+  'rules/proxy-groups.json',
+  'rules/routing-pipeline.json'
 ]);
 
 function nodeTask(id, label, script, args = []) {
@@ -32,12 +33,13 @@ const TASKS = Object.freeze({
   sensitiveData: nodeTask('sensitive-data', 'Sensitive data', 'scripts/check-sensitive-data.js'),
   aiSync: nodeTask('ai-sync', 'AI rules sync', 'scripts/sync-ai-rules.js', ['--check']),
   groupSync: nodeTask('group-sync', 'Proxy groups sync', 'scripts/sync-proxy-groups.js', ['--check']),
+  routingSync: nodeTask('routing-sync', 'Routing pipeline sync', 'scripts/sync-routing-pipeline.js', ['--check']),
   versionSync: nodeTask('version-sync', 'Version metadata sync', 'scripts/sync-version.js', ['--check']),
+  unitTests: nodeTask('unit-tests', 'In-process unit tests', 'scripts/test-unit.js'),
   shadowrocket: nodeTask('shadowrocket', 'Shadowrocket routing', 'scripts/check-shadowrocket-routing.js'),
   dualClient: nodeTask('dual-client', 'Dual-client parity', 'scripts/check-dual-client.js'),
   clash: nodeTask('clash', 'Clash script', 'scripts/check-clash-script.js', ['Clash_Verge_Rev_Script.js']),
   edgeCases: nodeTask('edge-cases', 'Clash edge cases', 'scripts/check-config-edge-cases.js'),
-  claude: nodeTask('claude', 'Claude routing', 'scripts/check-claude-routing.js'),
   youtube: nodeTask('youtube', 'YouTube module', 'scripts/check-youtube-module.js'),
   hardening: nodeTask('hardening', 'Routing hardening', 'scripts/check-routing-hardening.js'),
   regressions: nodeTask('validator-regressions', 'Validator regressions', 'scripts/check-validator-regressions.js'),
@@ -50,21 +52,24 @@ const PROFILES = Object.freeze({
   quick: Object.freeze([
     TASKS.aiSync,
     TASKS.groupSync,
+    TASKS.routingSync,
     TASKS.versionSync,
+    TASKS.unitTests,
     TASKS.shadowrocket,
-    TASKS.claude,
+    TASKS.hardening,
     TASKS.version
   ]),
   full: Object.freeze([
     TASKS.sensitiveData,
     TASKS.aiSync,
     TASKS.groupSync,
+    TASKS.routingSync,
     TASKS.versionSync,
+    TASKS.unitTests,
     TASKS.shadowrocket,
     TASKS.dualClient,
     TASKS.clash,
     TASKS.edgeCases,
-    TASKS.claude,
     TASKS.youtube,
     TASKS.hardening,
     TASKS.regressions,
