@@ -1,14 +1,16 @@
 const fs=require('fs');
+const path=require('path');
 const vm=require('vm');
 const scriptPath=process.argv[2];if(!scriptPath)throw new Error('usage: node check-clash-script.js <script>');
 const source=fs.readFileSync(scriptPath,'utf8');
+const groupSpec=JSON.parse(fs.readFileSync(path.join(__dirname,'..','rules','proxy-groups.json'),'utf8'));
 const logs=[];
 const context={console:{log:m=>logs.push({level:'log',message:m}),warn:m=>logs.push({level:'warn',message:m}),error:m=>logs.push({level:'error',message:m})}};
 vm.createContext(context);vm.runInContext(source,context,{filename:scriptPath});
 if(typeof context.main!=='function')throw new Error('main(config) is missing');
 const assert=(c,m)=>{if(!c)throw new Error(m);};
 const group=(config,name)=>config['proxy-groups'].find(item=>item.name===name);
-const expectedOrder=['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','📺 Apple TV','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
+const expectedOrder=groupSpec.sections.flatMap(section=>section.groups.map(item=>item.name));
 
 const directInput={dns:{enable:false,marker:'subscription-dns'},hosts:{'subscription.example':'192.0.2.1'},ipv6:true,proxies:[
 {name:'Hong Kong | HK-01',type:'ss',server:'127.0.0.1',port:8388,cipher:'aes-128-gcm',password:'test-only'},
@@ -22,12 +24,10 @@ assert(!group(direct,'🛑 广告拦截'),'legacy Advertising group must be abse
 assert(group(direct,'🤖 AI').proxies[0]==='🇸🇬 新加坡','AI default');
 assert(group(direct,'🎬 Netflix').proxies[0]==='🇸🇬 新加坡','Netflix default');
 assert(JSON.stringify(group(direct,'🎬 Netflix').proxies)===JSON.stringify(['🇸🇬 新加坡','🇭🇰 香港','🏝️ 台湾','🇯🇵 日本','🇺🇸 美国','🚀 默认代理','👆 手动选择']),'Netflix group options');
-assert(group(direct,'📺 Apple TV').proxies[0]==='🚀 默认代理','Apple TV default');
-assert(JSON.stringify(group(direct,'📺 Apple TV').proxies)===JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']),'Apple TV group options');
 assert(!group(direct,'🧩 自定义'),'removed Custom group must be absent');
 assert(!group(direct,'💻 GitHub'),'renamed GitHub group must be absent');
 assert(JSON.stringify(group(direct,'🔞 NSFW').proxies)===JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']),'NSFW group options');
-const fullChoiceGroups=['🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','📺 Apple TV','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
+const fullChoiceGroups=groupSpec.sections.flatMap(section=>section.groups).filter(item=>item.kind==='fixed').map(item=>item.name);
 for(const name of fullChoiceGroups){
   for(const choice of ['🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']){
     assert(group(direct,name).proxies.includes(choice),name+' missing shared routing choice: '+choice);
@@ -44,11 +44,6 @@ assert(direct.profile&&direct.profile['store-selected'],'must persist selection'
 assert(!direct['rule-providers'].Advertising&&!direct['rule-providers'].Advertising_Domain,'legacy Advertising providers must be absent');
 assert(!direct.rules.some(rule=>/Advertising|广告拦截/.test(rule)),'legacy Advertising rules must be absent');
 assert(!('Custom' in direct['rule-providers']),'removed Custom provider must be absent');
-assert(direct['rule-providers'].AppleTV,'AppleTV provider missing');
-assert(direct['rule-providers'].AppleTV.behavior==='classical','AppleTV provider behavior');
-assert(direct['rule-providers'].AppleTV.format==='yaml','AppleTV provider format');
-assert(direct['rule-providers'].AppleTV.url.endsWith('/Clash/AppleTV/AppleTV.yaml'),'AppleTV provider source');
-assert(direct['rule-providers'].AppleTV.path==='./rule_providers/AppleTV.yaml','AppleTV provider path');
 assert(direct['rule-providers'].Netflix,'Netflix provider missing');
 assert(direct['rule-providers'].Netflix.behavior==='classical','Netflix provider behavior');
 assert(direct['rule-providers'].Netflix.format==='yaml','Netflix provider format');
@@ -63,7 +58,6 @@ assert(!('OpenAI_Voice' in direct['rule-providers']),'removed OpenAI_Voice provi
 assert(!('Global' in direct['rule-providers']),'old Global provider must be absent');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,Global,')),'old Global rule must be absent');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,Custom,')),'removed Custom rule must be absent');
-assert(direct.rules.includes('RULE-SET,AppleTV,📺 Apple TV,no-resolve'),'AppleTV routing rule missing');
 assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix,no-resolve'),'Netflix routing rule missing');
 assert(direct.rules.includes('RULE-SET,Adult,🔞 NSFW,no-resolve'),'Adult routing rule missing');
 assert(!direct.rules.some(rule=>rule.startsWith('RULE-SET,OpenAI_Voice,')),'removed OpenAI_Voice rule must be absent');
@@ -87,7 +81,6 @@ assert(!logs.some(item=>item.message.includes('HK-01')),'console must not expose
 assert(direct.rules[0]==='RULE-SET,Lan,DIRECT,no-resolve','LAN must not resolve domains before service rules');
 const classicalNoResolveRules=[
   'RULE-SET,Lan,DIRECT,no-resolve',
-  'RULE-SET,AppleTV,📺 Apple TV,no-resolve',
   'RULE-SET,Apple,🍎 Apple,no-resolve',
   'RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
   'RULE-SET,GitHub,💻 开发工具,no-resolve',
@@ -118,12 +111,10 @@ for(const rule of direct.rules){
   const name=rule.split(',')[1];
   assert(ruleSetNames.has(name),`missing rule provider: ${name}`);
 }
-const appleTvIndex=direct.rules.indexOf('RULE-SET,AppleTV,📺 Apple TV,no-resolve');
 const appleIndex=direct.rules.indexOf('RULE-SET,Apple,🍎 Apple,no-resolve');
-const appleDomainIndex=direct.rules.indexOf('RULE-SET,Apple_Domain,🍎 Apple');
 const fallbackIndex=direct.rules.indexOf('MATCH,🐟 漏网之鱼');
 const chinaDomainIndex=direct.rules.indexOf('RULE-SET,China_Domain,DIRECT');
-assert(appleTvIndex>0&&appleTvIndex<appleIndex&&appleIndex<appleDomainIndex&&appleDomainIndex<googleIndex,'AI/AppleTV/Apple/Google order');
+assert(appleIndex>0&&appleIndex<googleIndex,'AI/Apple/Google order');
 assert(chinaIndex<chinaDomainIndex&&chinaDomainIndex<fallbackIndex,'China/China_Domain/fallback order');
 assert(direct['rule-providers'].China_Domain.url.endsWith('/Clash/China/China_Domain.yaml'),'China domain rule-provider source');
 assert(direct['rule-providers'].China_Domain.path==='./rule_providers/China_Domain.yaml','China domain rule-provider path');

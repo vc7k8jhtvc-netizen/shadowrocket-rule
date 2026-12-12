@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.7.42
+ * 版本：v2.7.44
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -14,7 +14,7 @@
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.7.42';
+  const scriptVersion = 'v2.7.44';
   const logPrefix = '[shadowrocket-rule]';
   // 兼容无 console 或缺少对应日志级别方法（如部分沙箱/旧内核）的运行环境
   const writeLog = (level, message) => {
@@ -52,17 +52,17 @@ function main(config) {
 
   // ==================== 2. 节点正则筛选与地区策略组 ====================
   // WestData 节点命名规范为 `<地区名称> | <节点标识>`，以此排除套餐/剩余流量等提示条目
-  const allPattern = /^.+ \| .+$/;
   const filterNodes = (regex) => allProxies.filter(name => regex.test(name));
-
-  // 五大常用地区节点匹配正则（保持大小写敏感，与 Shadowrocket 端保持一致）
+  // >>> BEGIN GENERATED PROXY FILTERS >>>
+  const allPattern = new RegExp("^.+ \\| .+$");
   const regionPatterns = {
-    hk: /^.*Hong Kong \| .+$/,
-    tw: /^.*Taiwan \| .+$/,
-    sg: /^.*Singapore \| .+$/,
-    jp: /^.*Japan \| .+$/,
-    us: /^.*United States \| .+$/
+    hk: new RegExp("^.*Hong Kong \\| .+$"),
+    tw: new RegExp("^.*Taiwan \\| .+$"),
+    sg: new RegExp("^.*Singapore \\| .+$"),
+    jp: new RegExp("^.*Japan \\| .+$"),
+    us: new RegExp("^.*United States \\| .+$")
   };
+
   const regionMatches = {
     hk: filterNodes(regionPatterns.hk),
     tw: filterNodes(regionPatterns.tw),
@@ -70,7 +70,15 @@ function main(config) {
     jp: filterNodes(regionPatterns.jp),
     us: filterNodes(regionPatterns.us)
   };
-  writeLog('log', `地区匹配：香港=${regionMatches.hk.length}，台湾=${regionMatches.tw.length}，新加坡=${regionMatches.sg.length}，日本=${regionMatches.jp.length}，美国=${regionMatches.us.length}`);
+
+  writeLog('log', '地区匹配：' + [
+    "🇭🇰 香港=" + regionMatches.hk.length,
+    "🏝️ 台湾=" + regionMatches.tw.length,
+    "🇸🇬 新加坡=" + regionMatches.sg.length,
+    "🇯🇵 日本=" + regionMatches.jp.length,
+    "🇺🇸 美国=" + regionMatches.us.length
+  ].join('，'));
+  // <<< END GENERATED PROXY FILTERS <<<
 
   /**
    * 构造地区策略组。
@@ -109,25 +117,30 @@ function main(config) {
   // ==================== 3. 重建代理策略组 ====================
   // 保持固定的展示顺序与默认首选，确保与 Shadowrocket_Routing.conf 完全对齐
   const proxyGroups = [
-    { name: '🚀 默认代理', type: 'select', proxies: ['🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
+  // >>> BEGIN GENERATED PROXY GROUPS >>>
+    // 核心选择器
+    { name: "🚀 默认代理", type: 'select', proxies: ["🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     allNodesGroup,
-    { name: '🤖 AI', type: 'select', proxies: ['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
-    { name: '🍎 Apple', type: 'select', proxies: ['DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
-    { name: '🔎 Google', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '💻 开发工具', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '🪟 Microsoft', type: 'select', proxies: ['DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
-    { name: '📱 社交媒体', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '▶️ YouTube', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '🎬 Netflix', type: 'select', proxies: ['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择'] },
-    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '✈️ Telegram', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '🔞 NSFW', type: 'select', proxies: ['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    { name: '🐟 漏网之鱼', type: 'select', proxies: ['🚀 默认代理', 'DIRECT', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'] },
-    regionalGroup('🇭🇰 香港', regionPatterns.hk, regionMatches.hk),
-    regionalGroup('🏝️ 台湾', regionPatterns.tw, regionMatches.tw),
-    regionalGroup('🇸🇬 新加坡', regionPatterns.sg, regionMatches.sg),
-    regionalGroup('🇯🇵 日本', regionPatterns.jp, regionMatches.jp),
-    regionalGroup('🇺🇸 美国', regionPatterns.us, regionMatches.us)
+    // 业务分组
+    { name: "🤖 AI", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "🍎 Apple", type: 'select', proxies: ["DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "🔎 Google", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "💻 开发工具", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "🪟 Microsoft", type: 'select', proxies: ["DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "📱 社交媒体", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "▶️ YouTube", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "🎬 Netflix", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "✈️ Telegram", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "🔞 NSFW", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    // 兜底
+    { name: "🐟 漏网之鱼", type: 'select', proxies: ["🚀 默认代理","DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    // 地区节点池
+    regionalGroup("🇭🇰 香港", regionPatterns.hk, regionMatches.hk),
+    regionalGroup("🏝️ 台湾", regionPatterns.tw, regionMatches.tw),
+    regionalGroup("🇸🇬 新加坡", regionPatterns.sg, regionMatches.sg),
+    regionalGroup("🇯🇵 日本", regionPatterns.jp, regionMatches.jp),
+    regionalGroup("🇺🇸 美国", regionPatterns.us, regionMatches.us),
+  // <<< END GENERATED PROXY GROUPS <<<
   ];
   // 禁止订阅静态节点名称与项目策略组重名，以免破坏规则目标解析
   const projectGroupNames = new Set(proxyGroups.map(group => group.name));
@@ -154,8 +167,6 @@ function main(config) {
 
   const ruleProviders = {
     Lan: classicalProvider('Lan'),
-    // Apple TV 规则置于 Apple 之前，避免被 Apple_Domain 的 +.apple.com / +.applemusic.com 提前截走直连
-    AppleTV: classicalProvider('AppleTV'),
     // Apple 与 China 均同时挂载 classical + domain 两套规则集，与小火箭保持一致
     Apple: classicalProvider('Apple'),
     Apple_Domain: domainProvider('Apple'),
@@ -616,8 +627,6 @@ function main(config) {
     'DOMAIN-SUFFIX,canvacode.com,🤖 AI',
     'DOMAIN-SUFFIX,canvastatus.com,🤖 AI',
     // <<< END AI RULES <<<
-    // Apple TV（置于 Apple 前，避免被 Apple_Domain 提前截走直连）
-    'RULE-SET,AppleTV,📺 Apple TV,no-resolve',
     // Apple 与 Microsoft 生态服务
     'RULE-SET,Apple,🍎 Apple,no-resolve','RULE-SET,Apple_Domain,🍎 Apple','RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
     // 开发工具与技术资料站点

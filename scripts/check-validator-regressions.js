@@ -36,11 +36,11 @@ function runSuite(eol) {
 
   try {
     fs.mkdirSync(path.join(temp, 'scripts'));
-    // Derive fixtures from the tracked file list: a newly added checker or gate can
-    // never be silently skipped by a hand-maintained list.
+    // Derive fixtures from tracked and non-ignored files so new local checkers and
+    // their source data are covered before they have been staged.
     let fixtures;
     try {
-      fixtures = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      fixtures = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
         .split('\0').filter(Boolean);
     } catch {
       const skip = new Set(['.git', 'node_modules', 'private', '.private']);
@@ -66,12 +66,14 @@ function runSuite(eol) {
 
     let routing=read('Shadowrocket_Routing.conf');
     const aiRules=read('rules/ai-rules.json');
+    const proxyGroups=read('rules/proxy-groups.json');
     const adult=read('Adult.list');
     const readme=read('README.md');
     let changelog=read('CHANGELOG.md');
     let clash=read('Clash_Verge_Rev_Script.js');
 
     check('sync-ai-rules.js',['--check'],0);
+    check('sync-proxy-groups.js',['--check'],0);
     check('check-shadowrocket-routing.js',[],0);
     check('check-dual-client.js',[],0);
     check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],0);
@@ -117,8 +119,17 @@ function runSuite(eol) {
       'Mihomo routing mismatch'
     ]) assert(runtimeChecker.includes(marker),`${label}: Mihomo runtime checker lost assertion: ${marker}`);
     const gate=read('scripts/check-config.sh');
-    for(const marker of ['"$root"/scripts/*.js','node --check "$js_file"','[[ -f "$mihomo_check" ]]','node "$sync_ai_check" --check','bash "$external_test"'])
+    for(const marker of ['"$root"/scripts/*.js','node --check "$js_file"','[[ -f "$mihomo_check" ]]','node "$sync_ai_check" --check','node "$sync_proxy_groups_check" --check','bash "$external_test"','MIHOMO_BIN is not executable or available on PATH','MIHOMO_CONFIG_OUTPUT=','node "$mihomo_check" "$MIHOMO_BIN"'])
       assert(gate.includes(marker),`${label}: check-config.sh lost M4 guard: ${marker}`);
+
+    // Proxy group source must detect generated-output drift and recover in write mode.
+    write('rules/proxy-groups.json',mutate('rules/proxy-groups.json',proxyGroups,'United States','USA'));
+    check('sync-proxy-groups.js',['--check'],1,'proxy groups out of sync');
+    check('sync-proxy-groups.js',[],0);
+    check('sync-proxy-groups.js',['--check'],0);
+    write('rules/proxy-groups.json',proxyGroups);
+    write('Shadowrocket_Routing.conf',routing);
+    write('Clash_Verge_Rev_Script.js',clash);
 
     // AI rules single-source-of-truth sync checks: drift, missing markers, invalid rules, conflicts, and write-mode recovery.
     write('rules/ai-rules.json',mutate('rules/ai-rules.json',aiRules,'"DOMAIN-SUFFIX,grok.me,🤖 AI",\n',''));
@@ -241,6 +252,23 @@ function runSuite(eol) {
     check('check-routing-hardening.js',[],1,'personal AI relay rule');
     write('Shadowrocket_Routing.conf',routing);
 
+    // Removed Apple TV groups and rule sets must stay blocked on both clients.
+    write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'[Proxy Group]\n','[Proxy Group]\n📺 Apple TV = select,🚀 默认代理,select=0\n'));
+    check('check-routing-hardening.js',[],1,'Shadowrocket removed Apple TV group must stay absent');
+    write('Shadowrocket_Routing.conf',routing);
+    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"    allNodesGroup,\n","    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理'] },\n    allNodesGroup,\n"));
+    check('check-routing-hardening.js',[],1,'Clash removed Apple TV group must stay absent');
+    write('Clash_Verge_Rev_Script.js',clash);
+    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"    Apple: classicalProvider('Apple'),\n","    AppleTV: classicalProvider('AppleTV'),\n    Apple: classicalProvider('Apple'),\n"));
+    check('check-routing-hardening.js',[],1,'Clash removed AppleTV routing must stay absent');
+    write('Clash_Verge_Rev_Script.js',clash);
+    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"'RULE-SET,Apple,🍎 Apple,no-resolve'","'RULE-SET,AppleTV,🍎 Apple,no-resolve','RULE-SET,Apple,🍎 Apple,no-resolve'"));
+    check('check-routing-hardening.js',[],1,'Clash removed AppleTV routing must stay absent');
+    write('Clash_Verge_Rev_Script.js',clash);
+    write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple\n','RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,🍎 Apple\nRULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple\n'));
+    check('check-routing-hardening.js',[],1,'Shadowrocket removed AppleTV routing must stay absent');
+    write('Shadowrocket_Routing.conf',routing);
+
     // Exa / Tavily / Jina are AI search/reader services; deleting the explicit rule must fail hardening.
     write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'DOMAIN-SUFFIX,exa.ai,🤖 AI\n',''));
     check('check-routing-hardening.js',[],1,'Exa/Tavily/Jina AI search rule');
@@ -361,26 +389,6 @@ function runSuite(eol) {
     check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],1,'Netflix routing rule missing');
     check('check-dual-client.js',[],1,'Clash non-AI rule sequence drift');
     write('Clash_Verge_Rev_Script.js',clash);
-    write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,📺 Apple TV\n',''));
-    check('check-shadowrocket-routing.js',[],1,'missing required rule');
-    check('check-dual-client.js',[],1,'Shadowrocket non-AI rule sequence drift');
-    write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,📺 Apple TV\n','').replace('DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple_Domain.list,🍎 Apple\n','DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple_Domain.list,🍎 Apple\nRULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,📺 Apple TV\n'));
-    check('check-shadowrocket-routing.js',[],1,'rule order regression');
-    check('check-dual-client.js',[],1,'Shadowrocket non-AI rule sequence drift');
-    write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'📺 Apple TV = select,🚀 默认代理,🇭🇰 香港,','📺 Apple TV = select,🇸🇬 新加坡,🇭🇰 香港,'));
-    check('check-shadowrocket-routing.js',[],1,'📺 Apple TV default changed');
-    check('check-dual-client.js',[],1,'proxy group drift between clients: 📺 Apple TV');
-    write('Shadowrocket_Routing.conf',routing);
-    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"AppleTV: classicalProvider('AppleTV'),","AppleTV: classicalProvider('AppleTV', 'AppleTV_No_Resolve'),"));
-    check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],1,'AppleTV provider source');
-    check('check-dual-client.js',[],1,'Clash AppleTV provider source drift');
-    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"'RULE-SET,AppleTV,📺 Apple TV,no-resolve',","'RULE-SET,AppleTV,📺 Apple TV',"));
-    check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],1,'AppleTV routing rule missing');
-    check('check-dual-client.js',[],1,'Clash non-AI rule sequence drift');
-    write('Clash_Verge_Rev_Script.js',mutate('Clash_Verge_Rev_Script.js',clash,"'RULE-SET,AppleTV,📺 Apple TV,no-resolve',\n",'').replace("'RULE-SET,Apple_Domain,🍎 Apple',","'RULE-SET,Apple_Domain,🍎 Apple','RULE-SET,AppleTV,📺 Apple TV,no-resolve',"));
-    check('check-clash-script.js',[at('Clash_Verge_Rev_Script.js')],1,'AI/AppleTV/Apple/Google order');
-    check('check-dual-client.js',[],1,'Clash non-AI rule sequence drift');
-    write('Clash_Verge_Rev_Script.js',clash);
     write('Shadowrocket_Routing.conf',mutate('Shadowrocket_Routing.conf',routing,'DOMAIN-SUFFIX,docker.io,💻 开发工具\n',''));
     check('check-shadowrocket-routing.js',[],1,'missing required rule');
     check('check-dual-client.js',[],1,'Shadowrocket non-AI rule sequence drift');
@@ -439,7 +447,7 @@ function runSuite(eol) {
     fs.rmSync(untrackedLeak);
     check('check-sensitive-data.js',[],0);
 
-    console.log(`PASS: validator regressions cover every tracked checker, EOL syntax, hardening and M4 guards (${label})`);
+    console.log(`PASS: validator regressions cover tracked and non-ignored checkers, EOL syntax, hardening and M4 guards (${label})`);
   }finally{
     fs.rmSync(temp,{recursive:true,force:true});
   }

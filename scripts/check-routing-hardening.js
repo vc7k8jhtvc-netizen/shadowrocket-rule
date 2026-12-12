@@ -121,6 +121,11 @@ for (const rule of personalRelayRules) {
 // Their rules are sourced from rules/ai-rules.json; removed Custom.list / 🧩 自定义 must stay absent.
 assert(!valid['rule-providers'].Custom && !valid.rules.some(rule => rule.startsWith('RULE-SET,Custom,')), 'Clash removed Custom routing must stay absent');
 assert(!routingRules.some(rule => rule.includes('Custom.list')), 'Shadowrocket removed Custom routing must stay absent');
+// Removed Apple TV group and dedicated rules must not silently return.
+assert(!routing.includes('📺 Apple TV'), 'Shadowrocket removed Apple TV group must stay absent');
+assert(!clashSource.includes('📺 Apple TV'), 'Clash removed Apple TV group must stay absent');
+assert(!valid['rule-providers'].AppleTV && !valid.rules.some(rule => rule.startsWith('RULE-SET,AppleTV,')), 'Clash removed AppleTV routing must stay absent');
+assert(!routingRules.some(rule => rule.includes('AppleTV.list')), 'Shadowrocket removed AppleTV routing must stay absent');
 const aiSearchRules = sectionRules('ai-search');
 for (const anchor of ['DOMAIN-SUFFIX,exa.ai,🤖 AI', 'DOMAIN-SUFFIX,tavily.com,🤖 AI', 'DOMAIN-SUFFIX,jina.ai,🤖 AI']) {
   assert(aiSearchRules.includes(anchor), 'Exa/Tavily/Jina AI search anchor missing: ' + anchor);

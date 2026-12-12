@@ -178,7 +178,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       { name: 'unmatched-test-node', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' }
     ] } } });
     // Keep every generated rule before GEOIP,CN and inject IP-CIDR into every Blackmatrix classical provider
-    // so any missing no-resolve on LAN/AppleTV/Apple/Microsoft/GitHub/Telegram/Twitter/Instagram/TikTok/YouTube/Netflix/Google/Adult/China triggers DNS.
+    // so any missing no-resolve on LAN/Apple/Microsoft/GitHub/Telegram/Twitter/Instagram/TikTok/YouTube/Netflix/Google/Adult/China triggers DNS.
     for (const [name, provider] of Object.entries(output['rule-providers'])) {
       output['rule-providers'][name] = {
         type: 'inline',
@@ -239,7 +239,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     const routeProxyPort = await freePort();
     const routeConfig = ctx.main({
       mode: 'rule',
-      hosts: { 'canva.cn': '127.0.0.1', 'www.apple.com': '127.0.0.1' },
+      hosts: { 'canva.cn': '127.0.0.1' },
       proxies: [
         { name: 'Hong Kong | HK-Sink', type: 'http', server: '127.0.0.1', port: hkSink.port },
         { name: 'Taiwan | TW-Sink', type: 'http', server: '127.0.0.1', port: twSink.port },
@@ -252,18 +252,6 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       if (localListFiles[name]) {
         routeConfig['rule-providers'][name] = {
           type: 'file', behavior: provider.behavior, format: provider.format, path: provider.path
-        };
-      } else if (name === 'AppleTV') {
-        routeConfig['rule-providers'][name] = {
-          type: 'inline',
-          behavior: 'classical',
-          payload: ['DOMAIN-SUFFIX,tv.apple.com', 'DOMAIN,hls.itunes.apple.com', 'DOMAIN,uts-api.itunes.apple.com', 'DOMAIN,tv.applemusic.com']
-        };
-      } else if (name === 'Apple_Domain') {
-        routeConfig['rule-providers'][name] = {
-          type: 'inline',
-          behavior: 'domain',
-          payload: ['+.apple.com', '+.applemusic.com']
         };
       } else if (name === 'Twitter') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,x.com'] };
@@ -304,16 +292,13 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     }
     assert(routeReady, 'Mihomo routing API did not become ready');
 
-    // Verify 🎬 Netflix defaults to 🇸🇬 新加坡 and 📺 Apple TV defaults to 🚀 默认代理 (HK) before pinning distinct regions.
+    // Verify 🎬 Netflix defaults to 🇸🇬 新加坡 before pinning distinct regions across groups.
     const defaultNetflixTag = await sendProxyRequest(routeProxyPort, 'http://netflix.com/', 'netflix.com');
     assert(defaultNetflixTag === 'SG', `Mihomo routing mismatch for Netflix default exit (netflix.com): expected SG, got ${defaultNetflixTag}`);
-    const defaultAppleTvTag = await sendProxyRequest(routeProxyPort, 'http://tv.apple.com/', 'tv.apple.com');
-    assert(defaultAppleTvTag === 'HK', `Mihomo routing mismatch for Apple TV default exit (tv.apple.com): expected HK, got ${defaultAppleTvTag}`);
 
     // Pin distinct regions on non-AI groups so each policy decision produces a distinct tag.
     for (const [groupName, target] of [
       ['💻 开发工具', '🏝️ 台湾'],
-      ['📺 Apple TV', '🇺🇸 美国'],
       ['🎬 Netflix', '🇺🇸 美国'],
       ['🔎 Google', '🇯🇵 日本'],
       ['📱 社交媒体', '🇯🇵 日本'],
@@ -332,9 +317,6 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://chatgpt-async-webps-prod-eastus.webpubsub.azure.com/', 'chatgpt-async-webps-prod-eastus.webpubsub.azure.com', 'SG', 'OpenAI WebPubSub DOMAIN-WILDCARD'],
       ['http://grok.x.com/', 'grok.x.com', 'SG', 'Grok x.com precedes Twitter'],
       ['http://x.com/', 'x.com', 'JP', 'Twitter x.com remains social media'],
-      ['http://hls.itunes.apple.com/', 'hls.itunes.apple.com', 'US', 'Apple TV HLS domain precedes Apple_Domain and routes via Apple TV group'],
-      ['http://tv.applemusic.com/', 'tv.applemusic.com', 'US', 'Apple TV applemusic domain precedes Apple_Domain and routes via Apple TV group'],
-      [`http://www.apple.com:${directSink.port}/`, `www.apple.com:${directSink.port}`, 'DIRECT', 'Non-TV Apple domain stays on Apple DIRECT'],
       ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via Netflix group'],
       ['http://jnn-pa.googleapis.com/', 'jnn-pa.googleapis.com', 'JP', 'Shared Google BotGuard stays on Google'],
       ['http://waa-pa.clients6.google.com/', 'waa-pa.clients6.google.com', 'JP', 'Shared Google WAA stays on Google'],
@@ -350,7 +332,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const actualTag = await sendProxyRequest(routeProxyPort, url, host);
       assert(actualTag === expectedTag, `Mihomo routing mismatch for ${desc} (${host}): expected ${expectedTag}, got ${actualTag}`);
     }
-    console.log('PASS: Mihomo runtime matches DOMAIN-WILDCARD, AI, Apple TV, Netflix, Google, Direct and Adult.list rules accurately');
+    console.log('PASS: Mihomo runtime matches DOMAIN-WILDCARD, AI, Netflix, Google, Direct and Adult.list rules accurately');
   } catch (error) {
     console.error(logs);
     throw error;

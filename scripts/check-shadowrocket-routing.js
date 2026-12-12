@@ -3,6 +3,8 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const routing = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
+const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
+const configuredGroups = groupSpec.sections.flatMap(section => section.groups);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
 function section(text, name) {
@@ -35,18 +37,17 @@ for (const line of groupLines) {
   groups.set(name, parts.slice(1));
 }
 
-const expectedGroups = ['🚀 默认代理','👆 手动选择','🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','📺 Apple TV','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国'];
+const expectedGroups = configuredGroups.map(group => group.name);
 assert(JSON.stringify([...groups.keys()]) === JSON.stringify(expectedGroups), 'proxy group display order changed unexpectedly');
 assert(!groups.has('🛑 广告拦截'), 'legacy Advertising group must be absent');
 assert(!groups.has('🧩 自定义'), 'removed Custom group must be absent');
 
-const expectedDefaults = {'🚀 默认代理':'🇭🇰 香港','🔞 NSFW':'🚀 默认代理','🐟 漏网之鱼':'🚀 默认代理','🤖 AI':'🇸🇬 新加坡','🍎 Apple':'DIRECT','🔎 Google':'🚀 默认代理','💻 开发工具':'🚀 默认代理','🪟 Microsoft':'DIRECT','📱 社交媒体':'🚀 默认代理','▶️ YouTube':'🚀 默认代理','🎬 Netflix':'🇸🇬 新加坡','📺 Apple TV':'🚀 默认代理','✈️ Telegram':'🚀 默认代理'};
+const expectedDefaults = {'🚀 默认代理':'🇭🇰 香港','🔞 NSFW':'🚀 默认代理','🐟 漏网之鱼':'🚀 默认代理','🤖 AI':'🇸🇬 新加坡','🍎 Apple':'DIRECT','🔎 Google':'🚀 默认代理','💻 开发工具':'🚀 默认代理','🪟 Microsoft':'DIRECT','📱 社交媒体':'🚀 默认代理','▶️ YouTube':'🚀 默认代理','🎬 Netflix':'🇸🇬 新加坡','✈️ Telegram':'🚀 默认代理'};
 for (const [name, expected] of Object.entries(expectedDefaults)) assert(groups.get(name)[0] === expected, name + ' default changed: expected ' + expected);
 
 assert(JSON.stringify(groups.get('🎬 Netflix').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡','🇭🇰 香港','🏝️ 台湾','🇯🇵 日本','🇺🇸 美国','🚀 默认代理','👆 手动选择']), 'Netflix group options changed unexpectedly');
-assert(JSON.stringify(groups.get('📺 Apple TV').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']), 'Apple TV group options changed unexpectedly');
 assert(JSON.stringify(groups.get('🔞 NSFW').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理','🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']), 'NSFW group options changed unexpectedly');
-const fullChoiceGroups = ['🤖 AI','🍎 Apple','🔎 Google','💻 开发工具','🪟 Microsoft','📱 社交媒体','▶️ YouTube','🎬 Netflix','📺 Apple TV','✈️ Telegram','🔞 NSFW','🐟 漏网之鱼'];
+const fullChoiceGroups = configuredGroups.filter(group => group.kind === 'fixed').map(group => group.name);
 for (const name of fullChoiceGroups) {
   for (const choice of ['🇭🇰 香港','🏝️ 台湾','🇸🇬 新加坡','🇯🇵 日本','🇺🇸 美国','👆 手动选择']) {
     assert(groups.get(name).includes(choice), name + ' missing shared routing choice: ' + choice);
@@ -55,7 +56,9 @@ for (const name of fullChoiceGroups) {
 assert(groups.get('🐟 漏网之鱼').includes('DIRECT'), 'fallback group must include DIRECT');
 assert(groups.get('🐟 漏网之鱼').includes('👆 手动选择'), 'fallback group must include manual selection');
 
-const expectedFilters = {'👆 手动选择':'^.+ \\| .+$','🇭🇰 香港':'^.*Hong Kong \\| .+$','🏝️ 台湾':'^.*Taiwan \\| .+$','🇸🇬 新加坡':'^.*Singapore \\| .+$','🇯🇵 日本':'^.*Japan \\| .+$','🇺🇸 美国':'^.*United States \\| .+$'};
+const expectedFilters = Object.fromEntries(configuredGroups
+  .filter(group => group.kind !== 'fixed')
+  .map(group => [group.name, group.filter]));
 for (const [name, filter] of Object.entries(expectedFilters)) assert(groups.get(name).includes('policy-regex-filter=' + filter), name + ' node filter changed unexpectedly');
 
 const groupEdges = new Map();
@@ -138,7 +141,6 @@ const requiredOrder = [
   'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
   'DOMAIN-SUFFIX,gemini.google,🤖 AI',
   'DOMAIN-SUFFIX,grok.com,🤖 AI',
-  'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,📺 Apple TV',
   'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple',
   'DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple_Domain.list,🍎 Apple',
   'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Microsoft/Microsoft.list,🪟 Microsoft',

@@ -1,11 +1,22 @@
 # 变更记录
 
+## 2026-12-12
+
+- 内部版本升至 `v2.7.44`：
+  - 新增 `rules/proxy-groups.json` 作为双端策略组和节点筛选规则的单一数据源，`sync-proxy-groups.js` 生成 Shadowrocket 配置区块及 Clash 策略组；本地门禁校验生成文件同步状态。
+  - 为 Apple TV 组、Provider 和规则集的双端回流补齐负例回归，回归夹具纳入未暂存且未忽略的新文件。
+  - `check-config.sh` 支持通过 `MIHOMO_BIN` 选项运行 Mihomo 配置校验与端到端路由测试。
+
+- 内部版本升至 `v2.7.43`：
+  - 撤回 v2.7.42 的“📺 Apple TV”专项分流：移除 Shadowrocket 与 Clash 双端的 Apple TV 策略组、`AppleTV.list` / `AppleTV.yaml` 规则集引用及对应 Provider，恢复为 18 个策略组、Clash 端 15 个规则集。
+  - Apple TV 相关域名恢复按后续 `🍎 Apple` / 兜底规则处理；同步清理双端一致性、Mihomo 运行时、负例回归与文档中的 Apple TV 专用断言，并增加防回流校验。
+
 ## 2026-12-08
 
 - 内部版本升至 `v2.7.42`：
-  - Shadowrocket 与 Clash 双端新增“📺 Apple TV”策略组（当前共 19 个策略组、Clash 端 16 个规则集），位于“🎬 Netflix”之后，默认出口为“🚀 默认代理”，候选为“🚀 默认代理”、香港、台湾、新加坡、日本、美国与“👆 手动选择”。
-  - 双端接入 blackmatrix7 上游 Apple TV 规则集，规则位于 AI 规则之后、Apple 之前（Shadowrocket 使用 `Shadowrocket/AppleTV/AppleTV.list`，Clash 使用 `Clash/AppleTV/AppleTV.yaml` 并附加 `,no-resolve`），避免被 `Apple_Domain` 的 `.apple.com` / `+.apple.com` 与 `.applemusic.com` / `+.applemusic.com` 提前截走直连；自动纳入外部依赖巡检。
-  - 同步更新全套静态校验器、双端一致性校验、Mihomo 运行时路由测试（覆盖默认出口、策略组切换、Apple TV 优先于 `Apple_Domain` 命中以及普通 `apple.com` 保持 `DIRECT`）、LF/CRLF 负例回归以及 `README.md`、`EXPERIENCE.md`。
+  - Shadowrocket 与 Clash 双端新增“📺 Apple TV”策略组（当时共 19 个策略组、Clash 端 16 个规则集），位于“🎬 Netflix”之后，默认出口为“🚀 默认代理”，候选为“🚀 默认代理”、香港、台湾、新加坡、日本、美国与“👆 手动选择”。
+  - 双端接入 blackmatrix7 上游 Apple TV 规则集，规则位于 AI 规则之后、Apple 之前（Shadowrocket 使用 `Shadowrocket/AppleTV/AppleTV.list`，Clash 使用 `Clash/AppleTV/AppleTV.yaml` 并附加 `,no-resolve`），避免被 `Apple_Domain` 的 `.apple.com` / `+.apple.com` 与 `.applemusic.com` / `+.applemusic.com` 提前截走直连。
+  - 该专项分流已由 v2.7.43 撤回。
 
 ## 2026-12-01
 

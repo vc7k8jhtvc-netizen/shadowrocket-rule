@@ -1,0 +1,119 @@
+{
+  "sections": [
+    {
+      "title": "核心选择器",
+      "groups": [
+        {
+          "name": "🚀 默认代理",
+          "kind": "fixed",
+          "proxies": ["🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "👆 手动选择",
+          "kind": "manual",
+          "filter": "^.+ \\| .+$"
+        }
+      ]
+    },
+    {
+      "title": "业务分组",
+      "groups": [
+        {
+          "name": "🤖 AI",
+          "kind": "fixed",
+          "proxies": ["🇸🇬 新加坡", "🇭🇰 香港", "🏝️ 台湾", "🇯🇵 日本", "🇺🇸 美国", "🚀 默认代理", "👆 手动选择"]
+        },
+        {
+          "name": "🍎 Apple",
+          "kind": "fixed",
+          "proxies": ["DIRECT", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "🚀 默认代理", "👆 手动选择"]
+        },
+        {
+          "name": "🔎 Google",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "💻 开发工具",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "🪟 Microsoft",
+          "kind": "fixed",
+          "proxies": ["DIRECT", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "🚀 默认代理", "👆 手动选择"]
+        },
+        {
+          "name": "📱 社交媒体",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "▶️ YouTube",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "🎬 Netflix",
+          "kind": "fixed",
+          "proxies": ["🇸🇬 新加坡", "🇭🇰 香港", "🏝️ 台湾", "🇯🇵 日本", "🇺🇸 美国", "🚀 默认代理", "👆 手动选择"]
+        },
+        {
+          "name": "✈️ Telegram",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        },
+        {
+          "name": "🔞 NSFW",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        }
+      ]
+    },
+    {
+      "title": "兜底",
+      "groups": [
+        {
+          "name": "🐟 漏网之鱼",
+          "kind": "fixed",
+          "proxies": ["🚀 默认代理", "DIRECT", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]
+        }
+      ]
+    },
+    {
+      "title": "地区节点池",
+      "groups": [
+        {
+          "name": "🇭🇰 香港",
+          "kind": "region",
+          "regionKey": "hk",
+          "filter": "^.*Hong Kong \\| .+$"
+        },
+        {
+          "name": "🏝️ 台湾",
+          "kind": "region",
+          "regionKey": "tw",
+          "filter": "^.*Taiwan \\| .+$"
+        },
+        {
+          "name": "🇸🇬 新加坡",
+          "kind": "region",
+          "regionKey": "sg",
+          "filter": "^.*Singapore \\| .+$"
+        },
+        {
+          "name": "🇯🇵 日本",
+          "kind": "region",
+          "regionKey": "jp",
+          "filter": "^.*Japan \\| .+$"
+        },
+        {
+          "name": "🇺🇸 美国",
+          "kind": "region",
+          "regionKey": "us",
+          "filter": "^.*United States \\| .+$"
+        }
+      ]
+    }
+  ]
+}

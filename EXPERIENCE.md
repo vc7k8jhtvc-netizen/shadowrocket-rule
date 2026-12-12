@@ -9,6 +9,7 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 - `WestData.conf`：节点、General / DNS / TUN、Host、URL Rewrite、MITM 与供应商基础设置；私人文件不得提交仓库。
 - `Shadowrocket_Routing.conf`：仅 Proxy Group 与 Rule，不含通用广告策略组或 Advertising 黑名单；AI 规则区块由 `rules/ai-rules.json` 同步生成。
 - `rules/ai-rules.json`：双端手工 AI 分流规则（OpenAI / 个人中转 / Exa / Tavily / Jina / Supabase / Hugging Face / Gemini / Grok / Claude / Canva）的单一数据源；通过 `node scripts/sync-ai-rules.js` 回写双端标记区块，由 `check-config.sh` 强制校验同步一致性。
+- `rules/proxy-groups.json`：双端 18 个策略组、候选顺序和地区节点筛选规则的单一数据源，通过 `node scripts/sync-proxy-groups.js` 生成 Shadowrocket 分组区块与 Clash 策略组和筛选器，由 `check-config.sh` 强制校验。
 - `Adult.list`：两端“🔞 NSFW”分组共用的成人网站显式分流规则。
 - `YouTube.Enhance.Shadowrocket.sgmodule`：仅 YouTube 增强脚本、专属规则与两个专属 MITM 主机；不包含 CA 材料及通用 Advertising MITM 范围；脚本直接跟随 `Maasea/sgmodule` 的 `master` 分支。
 - Clash Verge Rev：保留订阅基础参数，通过扩展脚本重建策略组与规则，无通用广告 Providers；AI 规则区块由 `rules/ai-rules.json` 同步生成。
@@ -45,15 +46,15 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 - DeepSeek 官方 `deepseek.com` 固定 DIRECT。
 - “💻 开发工具”与“🔞 NSFW”均默认“🚀 默认代理”，候选为默认代理、香港、台湾、新加坡、日本、美国与“👆 手动选择”；`Adult.list` 位于 Google 后、中国规则前；`Custom.list` 与“🧩 自定义”已于 v2.7.40 移除，不得静默重新引入。
 - “🎬 Netflix”位于“▶️ YouTube”之后，独立默认“🇸🇬 新加坡”，候选为新加坡、香港、台湾、日本、美国、“🚀 默认代理”与“👆 手动选择”；Shadowrocket 使用 blackmatrix7 `Netflix.list`，Clash 使用含 IP 段的 `Netflix_Classical.yaml` 并附加 `no-resolve`，规则位于 YouTube 后、Google 前。
-- “📺 Apple TV”位于“🎬 Netflix”之后，默认“🚀 默认代理”，候选为“🚀 默认代理”、香港、台湾、新加坡、日本、美国与“👆 手动选择”；Shadowrocket 使用 blackmatrix7 `AppleTV.list`，Clash 使用 `AppleTV.yaml` 并附加 `no-resolve`，规则位于 AI 后、Apple 前，避免被 `Apple_Domain` 的 `.apple.com` / `+.apple.com` 与 `.applemusic.com` / `+.applemusic.com` 提前截走直连。
+- “📺 Apple TV”专项分组及 AppleTV 规则集已于 v2.7.43 移除，不得重新引入；相关域名按后续 `🍎 Apple` / 兜底规则处理。
 - “🐟 漏网之鱼”默认“🚀 默认代理”，保留 DIRECT 与“👆 手动选择”。
-- 分流顺序：LAN → DeepSeek → AI → Apple TV → Apple/Microsoft/开发工具（GitHub + 13 条内联域名）/Telegram 等专项 → 社交媒体/YouTube/Netflix/Google → Adult（NSFW）→ China/China_Domain/GEOIP → 漏网之鱼。
+- 分流顺序：LAN → DeepSeek → AI → Apple/Microsoft/开发工具（GitHub + 13 条内联域名）/Telegram 等专项 → 社交媒体/YouTube/Netflix/Google → Adult（NSFW）→ China/China_Domain/GEOIP → 漏网之鱼。
 - Gemini / Google AI 专属入口固定“🤖 AI”并位于 Google 规则集之前；共享 Google 主机不得仅为 Gemini 被全局接管。
 - Shadowrocket 不使用 FINAL；末尾固定为 DOMAIN-WILDCARD、IPv4 和 IPv6 三条显式终结规则；Clash 最终使用 MATCH。
-- 代理分组显示顺序：总控 → 业务（含开发工具、Netflix、Apple TV 与 NSFW）→ 漏网之鱼 → 地区节点池，不得出现“🛑 广告拦截”、“🧩 自定义”或旧名“💻 GitHub”。
+- 代理分组显示顺序：总控 → 业务（含开发工具、Netflix 与 NSFW）→ 漏网之鱼 → 地区节点池，不得出现“🛑 广告拦截”、“🧩 自定义”或旧名“💻 GitHub”。
 - 两端节点筛选使用相同、区分大小写的 WestData 命名规则。
 - 所有业务组及“🐟 漏网之鱼”均须包含香港、台湾、新加坡、日本、美国五个地区选项与“👆 手动选择”；新增地区组时同步两端、候选断言和文档，首个默认出口不得改变。
-- Clash 保留订阅 DNS/hosts/IPv6/节点入口；Apple / 中国域名 Provider 统一使用上游 Clash 专用 `Apple_Domain.yaml` / `China_Domain.yaml`（`+.` 语法，避免根域名漏匹配）；Apple TV Provider 使用上游 `AppleTV.yaml` 且规则置于 `Apple` 之前；Netflix Provider 使用上游 `Netflix_Classical.yaml`（含域名与 IP 段，与小火箭 `Netflix.list` 语义对齐）；`GEOIP,CN,DIRECT` 之前的所有古典规则集统一使用 `no-resolve` 避免提前 DNS 解析，`GEOIP,CN,DIRECT` 本身不使用 `no-resolve`。
+- Clash 保留订阅 DNS/hosts/IPv6/节点入口；Apple / 中国域名 Provider 统一使用上游 Clash 专用 `Apple_Domain.yaml` / `China_Domain.yaml`（`+.` 语法，避免根域名漏匹配）；Netflix Provider 使用上游 `Netflix_Classical.yaml`（含域名与 IP 段，与小火箭 `Netflix.list` 语义对齐）；`GEOIP,CN,DIRECT` 之前的所有古典规则集统一使用 `no-resolve` 避免提前 DNS 解析，`GEOIP,CN,DIRECT` 本身不使用 `no-resolve`。
 - Clash 空地区节点池无论来自静态 `proxies` 还是 `proxy-providers`，一律以 `REJECT` 失败关闭，不得静默回退至“👆 手动选择”导致跨区误路由。
 - Clash 额外保留节点 `dialer-proxy`、被保留策略组自身的 `dialer-proxy` / `empty-fallback`、Provider 下载策略、`ntp.dialer-proxy`、`listeners` / `tunnels` 出口策略、DNS 服务器 `#策略组` 标签以及 DNS `rule-set:` 引用（含 `geosite:...,rule-set:...`、`rule-set:...,domain` 等混合 `nameserver-policy` 键及 `fake-ip-filter-mode: rule` 下的 `RULE-SET,<名称>,fake-ip|real-ip`）所需的订阅依赖，Mihomo 保留的 DNS `#RULES` 标签原样透传（DNS `#网卡名` 在静态阶段无法与拼错的策略名区分，按 fail-closed 拒绝）；依赖组追加在业务/地区组之后，依赖组与规则集采用独立名称及非冲突缓存 `path`（含 Windows 反斜杠与大小写规范化）并同步更新引用，避免覆盖业务配置。孤立 `sub-rules` 随规则重建一并移除（若 `listeners` 引用了 `sub-rules` 则直接拒绝）；检查依赖失败时不得部分改写订阅。
 - Clash 必须拒绝无效节点/策略组对象（含非数组 `proxies`）、重复节点名、节点名与项目策略组冲突、缺失策略引用及缺失 proxy-provider；这些异常不得延迟到 Mihomo 加载阶段才暴露。
@@ -71,23 +72,29 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 bash scripts/check-config.sh
 ```
 
+安装了 Mihomo 二进制时，可传入路径额外执行运行时验证。
+
+```bash
+MIHOMO_BIN=/path/to/mihomo bash scripts/check-config.sh
+```
+
 需要本地订阅检查时：
 
 ```bash
 WESTDATA_CONFIG=/path/to/WestData.conf bash scripts/check-config.sh
 ```
 
-检查覆盖：Routing 仅包含 include/Proxy Group/Rule；`rules/ai-rules.json` 单一数据源语法、防冲突及双端同步（`check-routing-hardening.js` 与 `check-claude-routing.js` 直接从该源推导规则清单，同时独立强制安全红线、顺序与代表性正负匹配样本）；`Adult.list` 严格域名语法、内部去重、与主规则防重和双端引用；共享 CDN `cdn.auth0.com` 不得被全局捕获至 AI；无旧 Global、Advertising、Custom 与 OpenAI Voice 运行时配置回归；DeepSeek/OpenAI/Gemini/Grok/Claude/Canva/Exa/Tavily/Jina/Supabase/Hugging Face 及全部非 AI 规则序列（含“💻 开发工具”13 条内联域名、“📺 Apple TV”与“🎬 Netflix”）双端一致；兜底完整；组名称、默认出口及顺序；YouTube 专属 MITM 最小范围、`master` 上游脚本路径及参数；当前树及未忽略未跟踪文件的敏感信息（支持无 `.git` 回退）；Routing / Clash 脚本 / README / CHANGELOG 版本一致；Clash 域名 Provider（`Apple_Domain.yaml` / `China_Domain.yaml`）、Apple TV Provider（`AppleTV.yaml`，置于 `Apple` 前）、Netflix 古典 Provider（`Netflix_Classical.yaml`）、古典规则集（含 `AppleTV`、`Netflix` 与 `Adult`）`no-resolve` 与 `GEOIP` 语义、YAML 空值容忍及 Windows 缓存路径碰撞隔离；以及离线外部依赖回归测试。CI 另用 Mihomo 核心验证合成配置、本地文本规则集加载、真实规则匹配（含 `DOMAIN-WILDCARD`、`Apple TV` 优先于 `Apple_Domain`、`Netflix`、`fake-ip-filter-mode: rule` 与 `ntp.dialer-proxy`）、全链路 `GEOIP` 前无提前 DNS 查询及空节点组安全性。静态/CI 通过并不等于真实设备播放或误杀复测完成。
+检查覆盖：Routing 仅包含 include/Proxy Group/Rule；`rules/ai-rules.json` 单一数据源语法、防冲突及双端同步（`check-routing-hardening.js` 与 `check-claude-routing.js` 直接从该源推导规则清单，同时独立强制安全红线、顺序与代表性正负匹配样本）；`Adult.list` 严格域名语法、内部去重、与主规则防重和双端引用；共享 CDN `cdn.auth0.com` 不得被全局捕获至 AI；无旧 Global、Advertising、Custom 与 OpenAI Voice 运行时配置回归；DeepSeek/OpenAI/Gemini/Grok/Claude/Canva/Exa/Tavily/Jina/Supabase/Hugging Face 及全部非 AI 规则序列（含“💻 开发工具”13 条内联域名与“🎬 Netflix”）双端一致；兜底完整；组名称、默认出口及顺序；YouTube 专属 MITM 最小范围、`master` 上游脚本路径及参数；当前树及未忽略未跟踪文件的敏感信息（支持无 `.git` 回退）；Routing / Clash 脚本 / README / CHANGELOG 版本一致；Clash 域名 Provider（`Apple_Domain.yaml` / `China_Domain.yaml`）、Netflix 古典 Provider（`Netflix_Classical.yaml`）、古典规则集（含 `Netflix` 与 `Adult`）`no-resolve` 与 `GEOIP` 语义、YAML 空值容忍及 Windows 缓存路径碰撞隔离；以及离线外部依赖回归测试。CI 另用 Mihomo 核心验证合成配置、本地文本规则集加载、真实规则匹配（含 `DOMAIN-WILDCARD`、`Netflix`、`fake-ip-filter-mode: rule` 与 `ntp.dialer-proxy`）、全链路 `GEOIP` 前无提前 DNS 查询及空节点组安全性。静态/CI 通过并不等于真实设备播放或误杀复测完成。
 
 无 Git Bash 的 Windows 环境可用 `BASH_SYNTAX_CHECK=/path/to/shfmt.exe` 让负例套件以 `shfmt -ln=bash` 解析 shell；CI 未设置该变量时仍使用 `bash -n`。
 
-本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；`bash -n` 与离线单测覆盖外部依赖脚本；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，本地门禁只做语法检查、不执行运行时回归，因此本地全绿不等于 CI 运行时回归通过。
+本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；`bash -n` 与离线单测覆盖外部依赖脚本；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，默认本地门禁只做语法检查。设置 MIHOMO_BIN 后，会生成测试配置并运行 Mihomo 核心验证和端到端路由回归。
 
 修改 `Shadowrocket_Routing.conf` 或 `Clash_Verge_Rev_Script.js` 时必须同步当前 CHANGELOG 版本段并递增内部版本（同时更新 Clash 脚本头部与运行日志版本常量）；该项由 `check-version.js` 核验各处版本一致。
 
 回归还覆盖订阅依赖的名称冲突、传递引用、`listeners` / `tunnels` 出口引用、孤立 `sub-rules` 清理、YAML 空值 `null` 容忍、非数组 `proxies` 拒绝、DNS `#策略组` 与 `#RULES` 标签、混合 `nameserver-policy` 键、Windows 大小写/反斜杠缓存路径隔离与 `fake-ip-filter` 引用，以及 Vertex 区域规则锚定（拒绝 `DOMAIN-KEYWORD`）与共享 Google 主机排除；Mihomo 验证依赖配置转换前后及本地文本规则集均可加载并准确命中目标策略组。敏感信息白名单仅豁免匹配到的占位值，且空 CA 字段不跳过同行扫描；YouTube response/init 缺失 argument 时拒绝通过；YouTube 脚本若重新固定到 40 位 commit SHA 也必须被拒绝。
 
-负例回归的 fixtures 由 `git ls-files` 动态生成，覆盖仓库全部跟踪文件，避免新增校验器被手写清单遗漏；LF 与 CRLF 两种换行下均对全部 JS 校验器执行 `node --check`；shell 门禁在 LF 轮直接执行 `bash -n`，CRLF 轮因 Linux bash 无法解析 CRLF 脚本（正是 `.gitattributes` 固定 `eol=lf` 的原因）改为对归一化 LF 副本执行 `bash -n`，并断言副本不含 `\r`。`check-routing-hardening.js` 有独立漂移与注释绕过负例；`check-mihomo-runtime.js`（依赖 CI 下载并校验的 Mihomo 二进制）与 `check-config.sh`（在本套件内执行会递归）不实际运行，改以源码级断言锁定关键运行时断言及 M4 的遍历式语法门禁，防止被静默削弱。该源码级断言不能替代 CI 的实际运行时回归。
+负例回归的 fixtures 由 `git ls-files -z --cached --others --exclude-standard` 动态生成，涵盖仓库跟踪文件及未忽略的新文件，避免新增校验器被手写清单遗漏；LF 与 CRLF 两种换行下均对全部 JS 校验器执行 `node --check`；shell 门禁在 LF 轮直接执行 `bash -n`，CRLF 轮因 Linux bash 无法解析 CRLF 脚本（正是 `.gitattributes` 固定 `eol=lf` 的原因）改为对归一化 LF 副本执行 `bash -n`，并断言副本不含 `\r`。`check-routing-hardening.js` 有独立漂移与注释绕过负例；`check-mihomo-runtime.js`（依赖 CI 下载并校验的 Mihomo 二进制）与 `check-config.sh`（在本套件内执行会递归）不实际运行，改以源码级断言锁定关键运行时断言及 M4 的遍历式语法门禁，防止被静默削弱。该源码级断言不能替代 CI 的实际运行时回归。
 
 GitHub Actions 的 `Check external dependencies` 每日独立运行在线巡检：实际下载当前模块引用的 Maasea `master` YouTube 脚本，并检查 Shadowrocket / Clash 当前引用的 Blackmatrix 规则源可达性与基础结构（含 Clash 域名规则集 `+.` 语法校验）；PR 与 `main` 推送仅运行离线 mock 回归，避免临时网络故障阻塞正常提交。该巡检不能替代真实客户端行为验证。
 
