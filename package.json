@@ -1,6 +1,6 @@
 {
   "name": "shadowrocket-clash-config",
-  "version": "2.7.46",
+  "version": "2.7.47",
   "description": "Unified routing config for Shadowrocket & Clash Verge Rev, with dual-client parity and comprehensive validation",
   "homepage": "https://github.com/vc7k8jhtvc-netizen/shadowrocket-rule",
   "repository": {

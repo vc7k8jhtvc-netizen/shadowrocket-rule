@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.7.46
+ * 版本：v2.7.47
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -317,7 +317,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.7.46';
+  const scriptVersion = 'v2.7.47';
   writeLog('log', `开始生成 Clash Verge Rev 配置 (${scriptVersion})`);
 
   // ==================== 1. 订阅基础校验与节点收集 ====================

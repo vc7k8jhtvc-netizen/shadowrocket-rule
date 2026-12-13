@@ -1,6 +1,6 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 订阅的个人分流配置。Shadowrocket 与 Clash 保持一致的业务分组及“中国大陆直连、其余未知流量默认代理”语义，不含通用 Advertising 黑名单或广告策略组；内部版本为 `v2.7.46`。
+适用于 WestData 订阅的个人分流配置。Shadowrocket 与 Clash 保持一致的业务分组及“中国大陆直连、其余未知流量默认代理”语义，不含通用 Advertising 黑名单或广告策略组；内部版本为 `v2.7.47`。
 
 ## Shadowrocket 快速配置
 
@@ -24,25 +24,26 @@
 | 策略组 | 默认出口 | 覆盖范围与说明 |
 |---|---|---|
 | 🚀 默认代理 | 🇭🇰 香港 | 核心选择器，可选五个地区及 `👆 手动选择` |
-| 🤖 AI | 🇸🇬 新加坡 | OpenAI、Gemini / Antigravity、Claude、Grok、Canva 国际版、Exa / Tavily / Jina、Supabase、Hugging Face 及个人中转（详见 [rules/ai-rules.json](rules/ai-rules.json)）；共享 SaaS/Google 主机保持原分流 |
+| 🤖 AI | 🇸🇬 新加坡 | OpenAI（含专属 Arkose 验证主机）、Gemini / Antigravity、Claude、Grok、GitHub Copilot（`githubcopilot.com` / `copilot-proxy.githubusercontent.com`）、Canva 国际版、Exa / Tavily / Jina、Supabase、Hugging Face 及个人中转（详见 [rules/ai-rules.json](rules/ai-rules.json)）；共享 SaaS/Google 主机保持原分流 |
 | 🎬 Netflix | 🇸🇬 新加坡 | 上游 Netflix 规则集（Clash 使用含 IP 段的 `Netflix_Classical.yaml`） |
-| 🍎 Apple / 🪟 Microsoft | DIRECT | 上游 Apple（含 `Apple_Domain` `+.` 根域匹配）与 Microsoft 规则集 |
+| 🍎 Apple / 🪟 Microsoft | DIRECT | 上游 Apple（含 `Apple_Domain` `+.` 根域匹配）与 Microsoft 规则集；置于海外代理分组之后（防公共 CDN 规则劫持），且 `Apple_Domain` / `China_Domain` 优先匹配 |
 | 🔎 Google | 🚀 默认代理 | 非 AI 的 Google 服务 |
 | 💻 开发工具 | 🚀 默认代理 | 上游 GitHub 规则集 + Docker / PyPI / GitLab / Stack Overflow / Wikipedia 等（详见 [rules/routing-pipeline.json](rules/routing-pipeline.json)） |
-| 📱 社交媒体 | 🚀 默认代理 | X (Twitter) / Instagram / TikTok（字节跳动国内域名 `bytedance.com` / `bytedance.net` 置于前序 `DIRECT`） |
+| 📱 社交媒体 | 🇸🇬 新加坡 | X (Twitter) / Instagram / TikTok（避开香港地区 TikTok 限制；字节跳动国内域名 `snssdk.com`、`bytedapm.com`、`bytedance.com`、`bytedance.net` 前置 `DIRECT`） |
 | ▶️ YouTube / ✈️ Telegram | 🚀 默认代理 | 上游 YouTube 与 Telegram 规则集 |
 | 🔞 NSFW | 🚀 默认代理 | 个人维护的成人站点清单 [Adult.list](Adult.list)（仓库公开，仅代表个人偏好） |
 | 🐟 漏网之鱼 | 🚀 默认代理 | 未命中域名与 IP 的最终兜底（可切换 `DIRECT` / 各地区 / `👆 手动选择`） |
 | 🇭🇰 香港 / 🏝️ 台湾 / 🇸🇬 新加坡 / 🇯🇵 日本 / 🇺🇸 美国 | 地区节点 | 按 `地区 \| 节点` 区分大小写匹配，另有 `👆 手动选择` 聚合全部合规节点 |
 
-> **直连例外**：`Lan`、`deepseek.com`、Canva 可画中国大陆域名（`canva.cn` 等）、`bytedance.com` / `bytedance.net` 及中国大陆规则（`China` / `China_Domain` / `GEOIP,CN`）均走 `DIRECT`。
+> **直连例外**：`Lan`、国内 AI（`deepseek.com` / `doubao.com` / `volcengine.com` / `minimaxi.com`）、Canva 可画中国大陆域名（`canva.cn` 等）、字节跳动国内域名（`snssdk.com` / `bytedapm.com` / `bytedance.com` / `bytedance.net`）及中国大陆规则（`China_Domain` / `China` / `GEOIP,CN`）均走 `DIRECT`。
 
 ## 常见分流示例
 
 | 样本 | 预期出口 |
 |---|---|
-| `deepseek.com`、`bytedance.com`、`canva.cn`、`bilibili.com` | `DIRECT` |
-| `chatgpt.com`、`gemini.google.com`、`antigravity.google`、`claude.ai`、`grok.com`、`canva.com`、`exa.ai`、`jina.ai`、`supabase.com`、`huggingface.co` | `🤖 AI` |
+| `deepseek.com`、`doubao.com`、`snssdk.com`、`bytedance.com`、`canva.cn`、`bilibili.com` | `DIRECT` |
+| `chatgpt.com`、`gemini.google.com`、`antigravity.google`、`claude.ai`、`grok.com`、`api.githubcopilot.com`、`canva.com`、`exa.ai`、`jina.ai`、`supabase.com`、`huggingface.co` | `🤖 AI` |
+| `tiktok.com` | `📱 社交媒体` |
 | `youtube.com` | `▶️ YouTube` |
 | `netflix.com`、`nflxvideo.net`、`fast.com` | `🎬 Netflix` |
 | `github.com`、`docker.io`、`pypi.org`、`gitlab.com`、`wikipedia.org` | `💻 开发工具` |

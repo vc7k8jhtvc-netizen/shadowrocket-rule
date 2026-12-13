@@ -2,6 +2,9 @@
 
 ## 2026-12-13
 
+- 内部版本升至 `v2.7.47`：
+  - **规则管线顺序与直连修复**：将 `Apple` / `Apple_Domain` / `Microsoft` 移至海外代理分组之后、`中国大陆` 之前（解决 `Microsoft` `edgesuite.net` 劫持 `Netflix` 及公共 CDN 规则误拦问题）；调换 `Apple_Domain` / `China_Domain` 至对应 classical 规则集之前以优先前缀树匹配；补充 `snssdk.com`、`bytedapm.com` 前置直连以阻止上游 `TikTok` 规则劫持字节国内服务，并新增 `doubao.com`、`volcengine.com`、`minimaxi.com` 国内 AI 直连。
+  - **策略组默认出口与 AI 规则补齐**：`📱 社交媒体` 默认出口调整为 `🇸🇬 新加坡`（避开香港地区 TikTok 限制），`🤖 AI` 候选顺序将 `🇭🇰 香港` 延后；新增 OpenAI 专属 `openai-api.arkoselabs.com` 与 GitHub Copilot（`githubcopilot.com`、`copilot-proxy.githubusercontent.com`）至 `🤖 AI`（置于 `GitHub` 规则集之前）。
 - 内部版本升至 `v2.7.46`：
   - **SSOT 与共享层完善**：补齐 `rules/routing-pipeline.json` 的 `blackmatrixBase` 双端同步；新增 `proxy-groups-loader.js`（含策略组环路检测）与 `clash-sandbox.js`；复用 `conf-parser.js`、收紧 `block-sync.js` 整行标记匹配、`Logger` 支持 `DEBUG=1`。
   - **校验强化与边界加固**：`routing-pipeline-loader.js` 新增内联规则语法、provider/entry 类型、未使用 provider 及安全转义校验；`domain-format-validator.js` 拒绝裸 TLD 通配，`ai-rules-loader.js` 将 `DOMAIN-WILDCARD` 纳入遮蔽检测；`Clash_Verge_Rev_Script.js` 消解 `.` / `..` 路径并拦截数组与空字符串依赖；`check-version.js` 校验客户端版本基线。
