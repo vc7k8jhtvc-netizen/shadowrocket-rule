@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2026-12-13
+
+- 内部版本升至 `v2.7.46`：
+  - **单一数据源与共享层完善**：补齐 `rules/routing-pipeline.json` 的 `blackmatrixBase` 双端同步（回写 `Clash_Verge_Rev_Script.js` 与 `check-external-dependencies.js`）；新增 `scripts/lib/proxy-groups-loader.js`（含策略组循环引用检测）与 `scripts/lib/clash-sandbox.js`，消除 7 处策略组加载重复与 6 处 VM 沙箱重复，并移除已合并到 `ai-routing-checker.js` 的旧 `check-claude-routing.js`；复用 `conf-parser.js`、收紧 `block-sync.js` 整行标记匹配、`Logger` 支持 `DEBUG=1` 环境变量。
+  - **校验强化与边界加固**：`routing-pipeline-loader.js` 新增内联规则语法、provider/entry 类型匹配、未使用 provider、终结规则及安全单引号转义校验；`domain-format-validator.js` 拒绝 `*.com` / `example.*` 裸 TLD 通配，`ai-rules-loader.js` 将 `DOMAIN-WILDCARD` 纳入遮蔽检测；`Clash_Verge_Rev_Script.js` 加固 `normalizeRulePath()` 消解 `.` / `..` 路径段，统一排除数组并拦截空字符串策略依赖；`check-version.js` 纳入 `README.md` 与 `config.json` 中客户端版本基线校验。
+  - **巡检、运行时与门禁优化**：`check-external-dependencies.js` 对共用 URL（如 `Adult.list`）去重单次拉取并聚合全部失败诊断，`.github/workflows/check-external-dependencies.yml` 补全 `paths` 触发器；`check-sensitive-data.js` 预编译正则并对齐无 `.git` 回退忽略规则；`sync-version.js` 改为仅写变更文件；`check-mihomo-runtime.js` 补全 `Apple_Domain` / `China_Domain` `+.` 根域/子域及 `listeners` 验证与子进程超时强杀；`package.json` 的 `npm test` 纳入 `test:external`。
+  - **门禁提速与文档同步**：`run-checks.js` 改为有界并发语法检查、`MIHOMO_BIN` 复用 Clash 生成输出及分任务耗时统计，`check-validator-regressions.js` 在 LF/CRLF 下拆分为 5 个并发分片并消除 `git` CRLF 警告（本机实测 `check:quick` 由 3.16s 降至 2.13s，`check:parallel` 由 25.76s 降至 17.89s），`test-unit.js` 扩充至 14 项单元测试；同步修复 `README.md`、`DEVELOPMENT.md`、`EXPERIENCE.md`、`TROUBLESHOOTING.md` 与 PR 模板中的管线/示例/命令文档。
+
 ## 2026-12-12
 
 - 内部版本升至 `v2.7.45`：

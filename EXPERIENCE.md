@@ -10,6 +10,7 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 - `Shadowrocket_Routing.conf`：仅 Proxy Group 与 Rule，不含通用广告策略组或 Advertising 黑名单；AI 规则区块由 `rules/ai-rules.json` 同步生成。
 - `rules/ai-rules.json`：双端手工 AI 分流规则（OpenAI / 个人中转 / Exa / Tavily / Jina / Supabase / Hugging Face / Gemini / Grok / Claude / Canva）的单一数据源；通过 `node scripts/sync-ai-rules.js` 回写双端标记区块，由 `scripts/run-checks.js` 按 `scripts/lib/check-plan.js` 中的任务清单强制校验同步一致性。
 - `rules/proxy-groups.json`：双端 18 个策略组、候选顺序和地区节点筛选规则的单一数据源，通过 `node scripts/sync-proxy-groups.js` 生成 Shadowrocket 分组区块与 Clash 策略组和筛选器，由 `scripts/run-checks.js` 强制校验。
+- `rules/routing-pipeline.json`：双端非 AI 分流管线、外部规则集来源（含 `blackmatrixBase`）和显式终结规则的单一数据源，通过 `node scripts/sync-routing-pipeline.js` 回写双端对应区块，由 `scripts/run-checks.js` 强制校验。
 - `Adult.list`：两端“🔞 NSFW”分组共用的成人网站显式分流规则。
 - `YouTube.Enhance.Shadowrocket.sgmodule`：仅 YouTube 增强脚本、专属规则与两个专属 MITM 主机；不包含 CA 材料及通用 Advertising MITM 范围；脚本直接跟随 `Maasea/sgmodule` 的 `master` 分支。
 - Clash Verge Rev：保留订阅基础参数，通过扩展脚本重建策略组与规则，无通用广告 Providers；AI 规则区块由 `rules/ai-rules.json` 同步生成。
@@ -28,7 +29,7 @@ Shadowrocket 以 `Shadowrocket_Routing.conf` 为唯一主配置：
 | 修改内容 | 维护要求 |
 |---|---|
 | 成人网站域名（NSFW） | 只修改 `Adult.list`；指向双端“🔞 NSFW”分组 |
-| 开发工具与常用资料域名（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等） | 同步维护双端“💻 开发工具”规则（上游 `GitHub` 规则集 + 13 条内联域名）与 `check-dual-client.js` |
+| 开发工具与常用资料域名（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等） | 编辑 `rules/routing-pipeline.json` 中“开发工具与常用资料”内联域名并运行 `node scripts/sync-routing-pipeline.js` 同步双端；同步确认 `check-dual-client.js` |
 | 个人 AI 中转（非 OpenAI 自有域名） | 仅限归属明确的个人中转，编辑 `rules/ai-rules.json` 并运行 `node scripts/sync-ai-rules.js`；同步 `check-routing-hardening.js` 断言与 CHANGELOG，不得扩大为共享域名后缀 |
 | Canva 等专项 AI 自有域名 | 编辑 `rules/ai-rules.json` 并运行 `node scripts/sync-ai-rules.js`；同步 `check-routing-hardening.js` 与 CHANGELOG，不引入共享 CDN 或第三方统计域 |
 | Gemini / Google AI 专属域名 | 编辑 `rules/ai-rules.json` 并运行 `node scripts/sync-ai-rules.js`；覆盖 Gemini、AI Studio、Gemini Notebook、Generative Language、Vertex、Code Assist、Antigravity、Labs / Flow / Opal / Stitch 与 Gemini Enterprise 的专属入口，保留 `accounts.google.com`、`www.googleapis.com`、`apis.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等共享 Google 主机原分流；同步 hardening 与 CHANGELOG |
@@ -92,9 +93,9 @@ $env:WESTDATA_CONFIG = "C:\private\WestData.conf"
 npm run check
 ```
 
-检查覆盖：Routing 仅包含 include/Proxy Group/Rule；`rules/ai-rules.json` 单一数据源语法、防冲突及双端同步（`check-routing-hardening.js` 与 `check-claude-routing.js` 直接从该源推导规则清单，同时独立强制安全红线、顺序与代表性正负匹配样本）；`Adult.list` 严格域名语法、内部去重、与主规则防重和双端引用；共享 CDN `cdn.auth0.com` 不得被全局捕获至 AI；无旧 Global、Advertising、Custom 与 OpenAI Voice 运行时配置回归；DeepSeek/OpenAI/Gemini/Grok/Claude/Canva/Exa/Tavily/Jina/Supabase/Hugging Face 及全部非 AI 规则序列（含“💻 开发工具”13 条内联域名与“🎬 Netflix”）双端一致；兜底完整；组名称、默认出口及顺序；YouTube 专属 MITM 最小范围、`master` 上游脚本路径及参数；当前树及未忽略未跟踪文件的敏感信息（支持无 `.git` 回退）；Routing / Clash 脚本 / README / CHANGELOG 版本一致；Clash 域名 Provider（`Apple_Domain.yaml` / `China_Domain.yaml`）、Netflix 古典 Provider（`Netflix_Classical.yaml`）、古典规则集（含 `Netflix` 与 `Adult`）`no-resolve` 与 `GEOIP` 语义、YAML 空值容忍及 Windows 缓存路径碰撞隔离；以及离线外部依赖回归测试。CI 另用 Mihomo 核心验证合成配置、本地文本规则集加载、真实规则匹配（含 `DOMAIN-WILDCARD`、`Netflix`、`fake-ip-filter-mode: rule` 与 `ntp.dialer-proxy`）、全链路 `GEOIP` 前无提前 DNS 查询及空节点组安全性。静态/CI 通过并不等于真实设备播放或误杀复测完成。
+检查覆盖：Routing 仅包含 include/Proxy Group/Rule；`rules/ai-rules.json`、`rules/proxy-groups.json` 与 `rules/routing-pipeline.json` 单一数据源语法、防冲突及双端同步（`check-routing-hardening.js` 与 `ai-routing-checker.js` 直接从数据源推导规则清单，同时独立强制安全红线、顺序与代表性正负匹配样本）；`Adult.list` 严格域名语法、内部去重、与主规则防重和双端引用；共享 CDN `cdn.auth0.com` 不得被全局捕获至 AI；无旧 Global、Advertising、Custom 与 OpenAI Voice 运行时配置回归；DeepSeek/OpenAI/Gemini/Grok/Claude/Canva/Exa/Tavily/Jina/Supabase/Hugging Face 及全部非 AI 规则序列（含“💻 开发工具”13 条内联域名与“🎬 Netflix”）双端一致；兜底完整；组名称、默认出口及顺序；YouTube 专属 MITM 最小范围、`master` 上游脚本路径及参数；当前树及未忽略未跟踪文件的敏感信息（支持无 `.git` 回退）；Routing / Clash 脚本 / README / CHANGELOG 版本一致；Clash 域名 Provider（`Apple_Domain.yaml` / `China_Domain.yaml`）、Netflix 古典 Provider（`Netflix_Classical.yaml`）、古典规则集（含 `Netflix` 与 `Adult`）`no-resolve` 与 `GEOIP` 语义、YAML 空值容忍及 Windows 缓存路径碰撞隔离；以及离线外部依赖回归测试。CI 另用 Mihomo 核心验证合成配置、本地文本规则集加载、真实规则匹配（含 `DOMAIN-WILDCARD`、`Netflix`、`fake-ip-filter-mode: rule` 与 `ntp.dialer-proxy`）、全链路 `GEOIP` 前无提前 DNS 查询及空节点组安全性。静态/CI 通过并不等于真实设备播放或误杀复测完成。
 
-项目门禁不依赖 Bash；快速、完整、并行和外部依赖回归均由 Node.js 统一编排。若未来重新引入 shell 兼容脚本，负例套件仍支持以 `BASH_SYNTAX_CHECK=/path/to/shfmt.exe` 指定外部 shell 解析器。
+项目门禁不依赖 Bash；快速、完整、并行和外部依赖回归均由 Node.js 统一编排。
 
 本地门禁同时覆盖语法与换行：`node --check` 遍历根目录主脚本与 `scripts/` 下全部 JS 文件（含仅由 CI 执行的 `check-mihomo-runtime.js`），以文件遍历代替逐项列举，避免新增校验器被遗漏；外部依赖巡检器由 Node.js 离线负例覆盖；负例回归在 LF 与 CRLF 两种换行下各跑一遍，注入未生效即判定失败。仓库用 `.gitattributes` 固定 `eol=lf`，避免 Windows / macOS 检出产生假阴性。`check-mihomo-runtime.js` 依赖 CI 下载并校验的 Mihomo 二进制，默认本地门禁只做语法检查。设置 MIHOMO_BIN 后，会生成测试配置并运行 Mihomo 核心验证和端到端路由回归。
 

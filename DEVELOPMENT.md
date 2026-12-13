@@ -56,11 +56,11 @@ npm run check:parallel
 ```
 
 ### 一次同步所有派生文件
-修改版本、AI 规则或策略组后，可统一执行：
+修改版本、AI 规则、策略组或路由管线后，可统一执行：
 ```bash
 npm run sync
 ```
-该命令按顺序同步版本元数据、AI 规则区块和策略组区块。
+该命令按顺序同步版本元数据、AI 规则区块、策略组区块和路由管线区块。
 
 ### 维护命令矩阵
 
@@ -84,12 +84,16 @@ npm run sync
 
 - `check-plan.js`：快速 / 完整检查任务注册表与必需输入文件清单。
 - `project-config.js`：读取 `config.json`，统一脚本、Mihomo 和最低环境版本。
+- `proxy-groups-loader.js`：加载并校验 `rules/proxy-groups.json`（含策略组环路与正则校验）。
+- `routing-pipeline-loader.js`：加载并校验 `rules/routing-pipeline.json`，渲染双端非 AI 分流与 Provider 区块。
+- `clash-sandbox.js`：统一加载 `Clash_Verge_Rev_Script.js` 到隔离 VM 沙箱并提供测试节点构造器。
+- `block-sync.js` 与 `conf-parser.js`：分别提供生成区块整行标记同步和 `.conf` / `.sgmodule` 节区解析。
 - `domain-format-validator.js`：AI 域名语法解析、域名匹配和代表性样本生成。
 - `ai-rules-loader.js`：加载并校验 `rules/ai-rules.json`，是同步器和检查器共用的唯一加载入口。
 - `shared-saas-checker.js`：共享 SaaS / Google 主机与 Canva 安全红线。
-- `routing-hardening.js`：加载双端配置、解析规则区块并生成隔离的 VM 测试上下文。
+- `routing-hardening.js`：加载双端配置、解析规则区块并复用隔离 VM 测试上下文。
 - `ai-routing-checker.js` 与 `subscription-dependency-checker.js`：分别负责 AI 策略红线和订阅依赖回归。
-- `logger.js`：统一 PASS / WARN / FAIL 输出和未捕获异常处理。
+- `logger.js`：统一 PASS / WARN / FAIL 输出、未捕获异常处理与 `DEBUG=1` 详细日志开关。
 
 新增校验逻辑应优先放入对应共享模块，入口脚本只负责编排，避免再次出现大文件和多处重复清单。
 
@@ -118,7 +122,7 @@ npm run sync
 **示例：** 添加新的 AI 服务域名
 ```json
 {
-  "sectionId": "custom-ai",
+  "id": "custom-ai",
   "title": "My Custom AI",
   "rules": [
     "DOMAIN,my-ai.example.com,🤖 AI",
@@ -160,13 +164,17 @@ npm run sync
 
 ### 修改路由规则
 
-**文件：** `Shadowrocket_Routing.conf` 或 `Clash_Verge_Rev_Script.js`
+**文件：** `rules/routing-pipeline.json`
 
-**注意：** 除了 AI 和策略组自动生成的区块，其他手工编辑的区块应标记清晰
+**注意：** `Shadowrocket_Routing.conf` 与 `Clash_Verge_Rev_Script.js` 中的规则集和前后置分流区块均由 `rules/routing-pipeline.json` 同步生成，禁止直接手改生成区块（否则会被 `sync:routing` 检查拦截）。
 
 **步骤：**
-1. 编辑相应配置文件
-2. 运行验证：
+1. 编辑 `rules/routing-pipeline.json`（修改或新增 `providers`、`preAi`、`postAi` 或 `terminal`）
+2. 运行同步脚本生成配置：
+   ```bash
+   npm run sync:routing
+   ```
+3. 验证修改：
    ```bash
    npm run check:quick
    ```
@@ -176,10 +184,11 @@ npm run sync
 ## 检查脚本说明
 
 ### 快速检查（`check:quick`）
-- ✅ 全仓库 JavaScript 语法校验
-- ✅ AI 规则、策略组和版本元数据同步检查
-- ✅ Shadowrocket 配置格式、Claude 路由与版本一致性检查
-- ⏱️ 耗时：约 3–5 秒
+- ✅ 全仓库 JavaScript 语法校验（并发执行）
+- ✅ AI 规则、策略组、路由管线和版本元数据同步检查
+- ✅ 进程内单元测试（`scripts/test-unit.js`）
+- ✅ Shadowrocket 配置格式、路由硬化与版本一致性检查
+- ⏱️ 耗时：约 2–3 秒
 
 ### 完整检查（`check`）
 包括快速检查的全部内容，加上：
@@ -250,33 +259,45 @@ cat /tmp/test-config.json | jq '.["proxy-groups"]'
 ## 调试技巧
 
 ### 查看生成的 Clash 配置
+bash / zsh：
 ```bash
 export MIHOMO_CONFIG_OUTPUT=/tmp/debug-config.json
 node scripts/check-clash-script.js Clash_Verge_Rev_Script.js
-# 查看生成的配置
 cat /tmp/debug-config.json
+```
+
+PowerShell：
+```powershell
+$env:MIHOMO_CONFIG_OUTPUT = "$env:TEMP\debug-config.json"
+node scripts/check-clash-script.js Clash_Verge_Rev_Script.js
+Get-Content "$env:TEMP\debug-config.json"
+Remove-Item Env:MIHOMO_CONFIG_OUTPUT
 ```
 
 ### 运行单个检查脚本
 ```bash
-# 检查 AI 规则同步
+# 检查 AI 规则、策略组、路由管线与版本同步
 node scripts/sync-ai-rules.js --check
-
-# 检查策略组同步
 node scripts/sync-proxy-groups.js --check
+node scripts/sync-routing-pipeline.js --check
+node scripts/sync-version.js --check
 
-# 检查 Shadowrocket 配置
+# 运行进程内单元测试
+npm run test:unit
+
+# 检查 Shadowrocket 配置、双端一致性与路由硬化
 node scripts/check-shadowrocket-routing.js
-
-# 检查双端一致性
 node scripts/check-dual-client.js
-
-# 检查路由硬化
 node scripts/check-routing-hardening.js
 ```
 
 ### 查看详细日志
-大多数检查脚本都会输出详细日志。如果需要更多调试信息，可以修改脚本中的日志级别。
+可通过 `DEBUG=1` 环境变量启用 `Logger` 的详细调试输出（无需修改脚本源码）：
+```powershell
+$env:DEBUG = "1"
+npm run check:quick
+Remove-Item Env:DEBUG
+```
 
 ---
 
@@ -285,7 +306,8 @@ node scripts/check-routing-hardening.js
 在提交 Pull Request 前，确保：
 
 - [ ] 运行 `npm run sync` 后，再运行 `npm run check` 并通过所有检查
-- [ ] 修改 `rules/ai-rules.json` 或 `rules/proxy-groups.json` 后，已运行 `npm run sync`
+- [ ] 运行 `npm test` 通过单元测试、边界测试、外部依赖离线回归与双换行负例测试
+- [ ] 修改 `rules/ai-rules.json`、`rules/proxy-groups.json` 或 `rules/routing-pipeline.json` 后，已运行 `npm run sync`
 - [ ] 更新了 `CHANGELOG.md`
 - [ ] 没有引入新的硬编码版本号（如果修改了版本，更新 `config.json`）
 - [ ] 确保没有提交敏感信息（私人订阅链接、API 密钥等）

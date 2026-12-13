@@ -60,7 +60,7 @@ npm run check:quick
 **A:** 规则格式错误。正确格式应该是：
 ```json
 {
-  "sectionId": "section-id",
+  "id": "section-id",
   "title": "Section Title",
   "rules": [
     "DOMAIN,example.com,🤖 AI",
@@ -72,16 +72,16 @@ npm run check:quick
 
 **常见错误：**
 - ❌ `"DOMAIN-KEYWORD,example,🤖 AI"` - 不支持 KEYWORD
-- ❌ `"DOMAIN,example.com,DIRECT"` - AI 规则只能是 🤖 AI 或 DIRECT
+- ❌ `"DOMAIN,example.com,REJECT"` - AI 规则策略只能是 `🤖 AI` 或 `DIRECT`
 - ❌ `"DOMAIN,example.com"` - 缺少策略
 
 ---
 
-### Q: "仓库 AI 规则含重复条目"
-**A:** `rules/ai-rules.json` 中有重复的域名
+### Q: "duplicate AI rule in rules/ai-rules.json"
+**A:** `rules/ai-rules.json` 中存在重复或被遮蔽的域名规则
 ```bash
-# 检查重复
-grep -o '"host": "[^"]*"' rules/ai-rules.json | sort | uniq -d
+# 运行同步检查定位具体重复规则
+node scripts/sync-ai-rules.js --check
 
 # 删除重复项后重新运行
 npm run sync:ai
@@ -147,11 +147,11 @@ npm run check:quick
 
 **排查步骤：**
 ```bash
-# 1. 验证配置格式
+# 1. 验证配置格式与双端同步
 npm run check:quick
 
-# 2. 检查策略组是否完整
-grep "^#" Shadowrocket_Routing.conf | grep -E "\[Proxy Group\]" -A 20
+# 2. 检查 Shadowrocket 策略组、规则语法与兜底完整性
+node scripts/check-shadowrocket-routing.js
 
 # 3. 确保本地 include 的 WestData.conf 存在且格式正确
 # （Shadowrocket 的 include 功能需要文件在本地）
@@ -233,13 +233,18 @@ git checkout HEAD -- .
 ## 高级排查
 
 ### 启用详细日志
-大多数检查脚本支持详细输出。编辑脚本顶部的日志级别：
-```javascript
-// 修改
-const DEBUG = false;
+可通过 `DEBUG=1` 环境变量启用 `Logger` 的调试输出（支持 PowerShell、CMD、bash 等）：
 
-// 为
-const DEBUG = true;
+PowerShell：
+```powershell
+$env:DEBUG = "1"
+npm run check:quick
+Remove-Item Env:DEBUG
+```
+
+bash / zsh：
+```bash
+DEBUG=1 npm run check:quick
 ```
 
 ### 在 CI 中本地重现问题

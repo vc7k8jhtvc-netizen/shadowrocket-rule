@@ -1,6 +1,6 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.45`。策略组定义由 `rules/proxy-groups.json` 统一维护，v2.7.43 已移除双端的 `📺 Apple TV` 策略组及其专用规则集。**
+适用于 WestData 的个人分流配置。Shadowrocket 与 Clash 保持相同的业务分组及“中国大陆直连、其余未知流量默认代理”语义。**内部版本为 `v2.7.46`。策略组定义由 `rules/proxy-groups.json` 统一维护，v2.7.43 已移除双端的 `📺 Apple TV` 策略组及其专用规则集。**
 
 ## Shadowrocket
 
@@ -15,6 +15,7 @@
 | Shadowrocket_Routing.conf | Proxy Group、Rule；**无 Advertising 规则或广告策略组**（AI 规则区块由 `rules/ai-rules.json` 同步生成） |
 | rules/ai-rules.json | 双端手工 AI 分流规则单一数据源；修改后运行 `node scripts/sync-ai-rules.js` 同步 |
 | rules/proxy-groups.json | 双端策略组、候选顺序与节点筛选规则单一数据源，修改后运行 `node scripts/sync-proxy-groups.js` 同步 |
+| rules/routing-pipeline.json | 双端非 AI 分流管线、规则集来源与终结规则单一数据源；修改后运行 `node scripts/sync-routing-pipeline.js` 或 `npm run sync` 同步 |
 | Adult.list | 两端“🔞 NSFW”分组共用的成人网站显式分流规则 |
 | YouTube.Enhance.Shadowrocket.sgmodule | 仅 YouTube 专属增强脚本/规则及专属 MITM 主机；脚本直接跟随 Maasea `master`，不再固定 commit SHA |
 | Clash_Verge_Rev_Script.js | Clash Verge Rev 扩展脚本，重建策略组和分流，继承订阅 DNS/hosts（AI 规则区块由 `rules/ai-rules.json` 同步生成） |
@@ -116,9 +117,9 @@ Windows 覆盖安装前仍需先完全退出客户端。
 
 2026-10-06 已完成 Claude 网页 / 应用 / API / Artifacts 分流与当时的 YouTube 专项增强设备核验。**v2.7.24 已于 2026-11-08 在 Clash Verge Rev `v2.5.10`（内置 Mihomo `v1.19.33`）上按上述样本完成设备端回归，结果正常；`a6api.vip` / `a6api.com` 按预期进入“🤖 AI”。** 该次回归同时关闭了 v2.7.23 遗留的验证欠账。YouTube 上游脚本现已自动跟随 `master`，后续上游发生行为变化时再重新验证。
 
-### 待实机核验清单（v2.7.25–v2.7.43）
+### 待实机核验清单（v2.7.25–v2.7.46）
 
-以下改动均已通过静态规则、双端一致性与离线/Mihomo 回归，但**尚未完成设备端连接日志核验**，建议在下次更新配置后按表一次性完成双端回归：
+以下改动均已通过静态规则、双端一致性与离线/Mihomo 回归，但**尚未完成设备端连接日志核验**，建议在下次更新配置后按表一次性完成双端回归（注：`v2.7.44`–`v2.7.46` 为数据源、校验器与边界加固改动，未改变分流策略语义）：
 
 | 版本范围 | 待核验项 | 目标客户端 |
 |---|---|---|

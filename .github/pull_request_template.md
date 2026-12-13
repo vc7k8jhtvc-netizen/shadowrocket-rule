@@ -4,7 +4,7 @@
 
 ## 验证
 
-- [ ] 已运行 `npm run sync`（涉及 `config.json`、AI 规则或策略组时必需）
+- [ ] 已运行 `npm run sync`（涉及 `config.json`、AI 规则、策略组或路由管线 `rules/routing-pipeline.json` 时必需）
 - [ ] 已运行 `npm run check` 并通过
 - [ ] 涉及规则或客户端行为时，已说明实机核验状态
 - [ ] 已更新 `CHANGELOG.md`
