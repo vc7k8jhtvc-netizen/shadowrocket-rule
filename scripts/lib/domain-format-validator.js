@@ -2,8 +2,17 @@
 'use strict';
 
 const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const WILDCARD_HOST_PATTERN = /^(?=.*\*)[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?(?:\.[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?)+$/;
+const WILDCARD_HOST_PATTERN = /^(?=.*\*)[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?(?:\.[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?)*\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const AI_POLICIES = new Set(['🤖 AI', 'DIRECT']);
+
+function isValidWildcardHost(host) {
+  if (!WILDCARD_HOST_PATTERN.test(host)) return false;
+  const labels = host.split('.');
+  if (labels[labels.length - 1].includes('*')) return false;
+  // Reject bare TLD wildcards such as *.com
+  if (labels.length === 2 && labels[0] === '*') return false;
+  return true;
+}
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -22,7 +31,7 @@ function parseRule(rule, options = {}) {
   if (type === 'DOMAIN' || type === 'DOMAIN-SUFFIX') {
     assert(HOST_PATTERN.test(host), diagnostic);
   } else if (type === 'DOMAIN-WILDCARD') {
-    assert(WILDCARD_HOST_PATTERN.test(host), diagnostic);
+    assert(isValidWildcardHost(host), diagnostic);
   } else {
     throw new Error(diagnostic);
   }
@@ -81,6 +90,7 @@ module.exports = {
   HOST_PATTERN,
   WILDCARD_HOST_PATTERN,
   assert,
+  isValidWildcardHost,
   matchDomainRule,
   matchFirstRule,
   normalizeHost,

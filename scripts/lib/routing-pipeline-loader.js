@@ -3,6 +3,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { HOST_PATTERN, isValidWildcardHost } = require('./domain-format-validator');
+const { loadProxyGroups } = require('./proxy-groups-loader');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -10,10 +12,58 @@ function assert(ok, message) {
   if (!ok) throw new Error(message);
 }
 
-function loadAllowedPolicies(root) {
-  const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
-  const names = groupSpec.sections.flatMap(section => section.groups.map(group => group.name));
-  return new Set([...names, 'DIRECT', 'REJECT']);
+function jsSingleQuote(value) {
+  return "'" + String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n') + "'";
+}
+
+function assertSingleLineText(value, label) {
+  assert(typeof value === 'string' && value.trim().length > 0 && !/[\r\n]/.test(value),
+    label + ' must be a non-empty single-line string');
+}
+
+function validateInlineRule(rule, allowedPolicies, seenInlineRules) {
+  assert(typeof rule === 'string' && !/[\r\n]/.test(rule), 'invalid inline rule in rules/routing-pipeline.json: ' + rule);
+  const parts = rule.split(',');
+  const type = parts[0];
+  let policy;
+  let canonical;
+
+  if (type === 'DOMAIN' || type === 'DOMAIN-SUFFIX') {
+    assert(parts.length === 3 && HOST_PATTERN.test(parts[1]), 'invalid inline domain rule in rules/routing-pipeline.json: ' + rule);
+    policy = parts[2];
+    canonical = `${type},${parts[1].toLowerCase()}`;
+  } else if (type === 'DOMAIN-WILDCARD') {
+    assert(parts.length === 3 && (parts[1] === '*' || isValidWildcardHost(parts[1])),
+      'invalid inline wildcard rule in rules/routing-pipeline.json: ' + rule);
+    policy = parts[2];
+    canonical = `${type},${parts[1].toLowerCase()}`;
+  } else if (type === 'GEOIP') {
+    assert((parts.length === 3 || (parts.length === 4 && parts[3] === 'no-resolve')) && /^[A-Z]{2}$/i.test(parts[1]),
+      'invalid inline GEOIP rule in rules/routing-pipeline.json: ' + rule);
+    policy = parts[2];
+    canonical = `${type},${parts[1].toUpperCase()}`;
+  } else if (type === 'IP-CIDR' || type === 'IP-CIDR6') {
+    assert((parts.length === 3 || (parts.length === 4 && parts[3] === 'no-resolve')) && parts[1].includes('/'),
+      'invalid inline CIDR rule in rules/routing-pipeline.json: ' + rule);
+    policy = parts[2];
+    canonical = `${type},${parts[1].toLowerCase()}`;
+  } else if (type === 'MATCH') {
+    assert(parts.length === 2, 'invalid inline MATCH rule in rules/routing-pipeline.json: ' + rule);
+    policy = parts[1];
+    canonical = `MATCH,${policy}`;
+  } else {
+    throw new Error('unsupported inline rule type in rules/routing-pipeline.json: ' + rule);
+  }
+
+  assert(allowedPolicies.has(policy), 'routing-pipeline.json references unknown policy: ' + policy);
+  if (seenInlineRules) {
+    assert(!seenInlineRules.has(canonical), 'duplicate inline rule in rules/routing-pipeline.json: ' + rule);
+    seenInlineRules.add(canonical);
+  }
 }
 
 function resolveProviderUrls(provider, blackmatrixBase, selfRawBase) {
@@ -108,11 +158,14 @@ function loadRoutingPipeline(options = {}) {
   assert(Array.isArray(data.terminal.clash) && data.terminal.clash.length > 0,
     'rules/routing-pipeline.json missing terminal.clash');
 
-  const allowedPolicies = loadAllowedPolicies(root);
+  const allowedPolicies = loadProxyGroups({ root }).allowedPolicies;
   const providerMap = new Map();
+  const usedProviders = new Set();
+  const seenInlineRules = new Set();
   const resolvedProviders = data.providers.map(provider => {
     assert(provider && typeof provider.id === 'string' && provider.id.trim(), 'provider missing id');
     assert(!providerMap.has(provider.id), 'duplicate provider id in rules/routing-pipeline.json: ' + provider.id);
+    if (provider.comment !== undefined) assertSingleLineText(provider.comment, 'provider[' + provider.id + '].comment');
     const urls = resolveProviderUrls(provider, data.blackmatrixBase, data.selfRawBase);
     const resolved = { ...provider, ...urls };
     providerMap.set(provider.id, resolved);
@@ -123,21 +176,48 @@ function loadRoutingPipeline(options = {}) {
     assert(Array.isArray(entries) && entries.length > 0, 'routing stage entries must be non-empty');
     for (const entry of entries) {
       if (entry.kind === 'inline') {
-        const policy = extractInlinePolicy(entry.rule);
-        assert(allowedPolicies.has(policy), 'routing-pipeline.json references unknown policy: ' + policy);
+        validateInlineRule(entry.rule, allowedPolicies, seenInlineRules);
       } else if (entry.kind === 'rule-set' || entry.kind === 'domain-set') {
-        assert(providerMap.has(entry.provider), 'routing-pipeline.json references unknown provider: ' + entry.provider);
+        const provider = providerMap.get(entry.provider);
+        assert(provider, 'routing-pipeline.json references unknown provider: ' + entry.provider);
         assert(allowedPolicies.has(entry.policy), 'routing-pipeline.json references unknown policy: ' + entry.policy);
+        if (entry.kind === 'domain-set') {
+          assert(provider.kind === 'blackmatrix-domain',
+            'routing-pipeline.json domain-set entry must use blackmatrix-domain provider: ' + entry.provider);
+        } else {
+          assert(provider.kind === 'blackmatrix-classical' || provider.kind === 'self-text',
+            'routing-pipeline.json rule-set entry must use classical or self-text provider: ' + entry.provider);
+        }
+        usedProviders.add(entry.provider);
       } else {
         throw new Error('unsupported entry kind in routing-pipeline.json: ' + entry.kind);
       }
     }
   };
 
-  for (const stage of data.preAi) validateEntries(stage.entries);
+  for (const stage of data.preAi) {
+    assertSingleLineText(stage.shadowrocketHeading, 'preAi[' + stage.id + '].shadowrocketHeading');
+    for (const comment of stage.shadowrocketComments || []) assertSingleLineText(comment, 'preAi[' + stage.id + '].shadowrocketComments');
+    if (stage.clashComment !== undefined) assertSingleLineText(stage.clashComment, 'preAi[' + stage.id + '].clashComment');
+    validateEntries(stage.entries);
+  }
   for (const stage of data.postAi) {
+    assertSingleLineText(stage.shadowrocketHeading, 'postAi[' + stage.id + '].shadowrocketHeading');
     assert(Array.isArray(stage.groups) && stage.groups.length > 0, 'postAi stage missing groups: ' + stage.id);
-    for (const group of stage.groups) validateEntries(group.entries);
+    for (const group of stage.groups) {
+      if (group.shadowrocketComment !== undefined) assertSingleLineText(group.shadowrocketComment, 'postAi[' + stage.id + '].shadowrocketComment');
+      if (group.clashComment !== undefined) assertSingleLineText(group.clashComment, 'postAi[' + stage.id + '].clashComment');
+      validateEntries(group.entries);
+    }
+  }
+
+  assertSingleLineText(data.terminal.shadowrocketHeading, 'terminal.shadowrocketHeading');
+  for (const comment of data.terminal.shadowrocketComments || []) assertSingleLineText(comment, 'terminal.shadowrocketComments');
+  for (const rule of data.terminal.shadowrocket) validateInlineRule(rule, allowedPolicies, seenInlineRules);
+  for (const rule of data.terminal.clash) validateInlineRule(rule, allowedPolicies);
+
+  for (const provider of resolvedProviders) {
+    assert(usedProviders.has(provider.id), 'unused provider in rules/routing-pipeline.json: ' + provider.id);
   }
 
   return {
@@ -209,6 +289,10 @@ function renderShadowrocketPostAi(pipeline) {
   return stageBlocks.join('\n\n');
 }
 
+function renderClashProviderBase(pipeline) {
+  return `  const blackmatrix = ${jsSingleQuote(pipeline.blackmatrixBase)};`;
+}
+
 function renderClashRuleProviders(pipeline) {
   const lines = [];
   pipeline.providers.forEach((provider, index) => {
@@ -216,16 +300,16 @@ function renderClashRuleProviders(pipeline) {
     if (provider.comment) lines.push(`    // ${provider.comment}`);
     if (provider.kind === 'blackmatrix-classical') {
       const call = provider.clashFileName
-        ? `classicalProvider('${provider.source}', '${provider.clashFileName}')`
-        : `classicalProvider('${provider.source}')`;
+        ? `classicalProvider(${jsSingleQuote(provider.source)}, ${jsSingleQuote(provider.clashFileName)})`
+        : `classicalProvider(${jsSingleQuote(provider.source)})`;
       lines.push(`    ${provider.id}: ${call}${comma}`);
     } else if (provider.kind === 'blackmatrix-domain') {
-      lines.push(`    ${provider.id}: domainProvider('${provider.source}')${comma}`);
+      lines.push(`    ${provider.id}: domainProvider(${jsSingleQuote(provider.source)})${comma}`);
     } else if (provider.kind === 'self-text') {
       lines.push(`    ${provider.id}: {`);
       lines.push(`      type: 'http', behavior: 'classical', format: 'text',`);
-      lines.push(`      url: '${provider.clashUrl}',`);
-      lines.push(`      path: '${provider.clashPath}', interval: 86400, proxy: '🚀 默认代理'`);
+      lines.push(`      url: ${jsSingleQuote(provider.clashUrl)},`);
+      lines.push(`      path: ${jsSingleQuote(provider.clashPath)}, interval: 86400, proxy: '🚀 默认代理'`);
       lines.push(`    }${comma}`);
     }
   });
@@ -236,7 +320,7 @@ function renderClashPreAi(pipeline) {
   const lines = [];
   for (const stage of pipeline.preAi) {
     if (stage.clashComment) lines.push(`    // ${stage.clashComment}`);
-    for (const entry of stage.entries) lines.push(`    '${entryToClashRule(entry, pipeline.providerMap)}',`);
+    for (const entry of stage.entries) lines.push(`    ${jsSingleQuote(entryToClashRule(entry, pipeline.providerMap))},`);
   }
   return lines.join('\n');
 }
@@ -246,12 +330,12 @@ function renderClashPostAi(pipeline) {
   for (const stage of pipeline.postAi) {
     for (const group of stage.groups) {
       if (group.clashComment) lines.push(`    // ${group.clashComment}`);
-      for (const entry of group.entries) lines.push(`    '${entryToClashRule(entry, pipeline.providerMap)}',`);
+      for (const entry of group.entries) lines.push(`    ${jsSingleQuote(entryToClashRule(entry, pipeline.providerMap))},`);
     }
   }
   pipeline.terminal.clash.forEach((rule, index) => {
     const comma = index === pipeline.terminal.clash.length - 1 ? '' : ',';
-    lines.push(`    '${rule}'${comma}`);
+    lines.push(`    ${jsSingleQuote(rule)}${comma}`);
   });
   return lines.join('\n');
 }
@@ -262,9 +346,11 @@ module.exports = {
   entryToShadowrocketRule,
   getClashNonAiRules,
   getShadowrocketNonAiRules,
+  jsSingleQuote,
   loadRoutingPipeline,
   renderClashPostAi,
   renderClashPreAi,
+  renderClashProviderBase,
   renderClashRuleProviders,
   renderShadowrocketPostAi,
   renderShadowrocketPreAi

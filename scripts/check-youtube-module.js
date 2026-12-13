@@ -4,17 +4,13 @@ Logger.installProcessHandlers(logger, 'FAIL');
 
 const fs = require('fs');
 const path = require('path');
+const { activeLines, extractSection } = require('./lib/conf-parser');
 
 const root = path.resolve(__dirname, '..');
 const text = fs.readFileSync(path.join(root, 'YouTube.Enhance.Shadowrocket.sgmodule'), 'utf8');
 const config = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
-function section(name) {
-  const escaped = name.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-  const match = text.match(new RegExp('(?:^|\\r?\\n)\\[' + escaped + '\\][ \\t]*\\r?\\n([\\s\\S]*?)(?=\\r?\\n\\[[^\\]]+\\]|$)'));
-  assert(match, 'missing section: ' + name);
-  return match[1].split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-}
+const section = name => activeLines(extractSection(text, name));
 
 const rules = section('Rule');
 assert(rules.includes('DOMAIN,init-stream.maasea.workers.dev,▶️ YouTube'), 'Worker must follow YouTube policy');

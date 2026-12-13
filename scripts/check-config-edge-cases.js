@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 const Logger = require('./lib/logger');
+const { loadClashScript, testNode } = require('./lib/clash-sandbox');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 
 const root = path.resolve(__dirname, '..');
 const logger = new Logger('[config-edge]');
@@ -14,20 +14,15 @@ function assert(ok, message) {
   if (!ok) throw new Error(message);
 }
 
-function node(name, port) {
-  return { name, type: 'ss', server: '127.0.0.1', port, cipher: 'aes-128-gcm', password: 'test-only' };
-}
+const node = testNode;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-const source = fs.readFileSync(path.join(root, 'Clash_Verge_Rev_Script.js'), 'utf8');
-const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
-const expectedGroups = groupSpec.sections.flatMap(section => section.groups.map(group => group.name));
-const context = { console: { log() {}, warn() {}, error() {} } };
-vm.createContext(context);
-vm.runInContext(source, context, { filename: 'Clash_Verge_Rev_Script.js' });
+const groupSpec = loadProxyGroups({ root });
+const expectedGroups = groupSpec.groups.map(group => group.name);
+const { context } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
 
 function run(input) {
   return context.main(clone(input));

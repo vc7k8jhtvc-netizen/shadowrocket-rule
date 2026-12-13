@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { AI_POLICIES, parseAiRule } = require('./domain-format-validator');
+const { AI_POLICIES, matchDomainRule, parseAiRule } = require('./domain-format-validator');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -83,20 +83,35 @@ function loadAiRules(options = {}) {
     };
   });
 
-  // A suffix rule must not silently swallow a later child or duplicate an earlier child policy.
+  // A suffix or wildcard rule must not silently swallow a later child or duplicate an earlier child policy.
   for (let i = 0; i < parsedRules.length; i++) {
     const parent = parsedRules[i];
-    if (parent.type !== 'DOMAIN-SUFFIX') continue;
-    for (let j = 0; j < parsedRules.length; j++) {
-      if (i === j) continue;
-      const child = parsedRules[j];
-      if (child.type === 'DOMAIN-WILDCARD') continue;
-      if (child.host.toLowerCase().endsWith('.' + parent.host.toLowerCase())) {
-        if (child.policy === parent.policy) {
-          throw new Error('redundant shadowed AI rule in rules/ai-rules.json: ' + child.raw + ' is already covered by ' + parent.raw);
+    if (parent.type === 'DOMAIN-SUFFIX') {
+      const parentSuffix = '.' + parent.host.toLowerCase();
+      for (let j = 0; j < parsedRules.length; j++) {
+        if (i === j) continue;
+        const child = parsedRules[j];
+        if (child.host.toLowerCase().endsWith(parentSuffix)) {
+          if (child.policy === parent.policy) {
+            throw new Error('redundant shadowed AI rule in rules/ai-rules.json: ' + child.raw + ' is already covered by ' + parent.raw);
+          }
+          if (i < j) {
+            throw new Error('shadowed AI rule order in rules/ai-rules.json: ' + child.raw + ' is preceded by ' + parent.raw);
+          }
         }
-        if (i < j) {
-          throw new Error('shadowed AI rule order in rules/ai-rules.json: ' + child.raw + ' is preceded by ' + parent.raw);
+      }
+    } else if (parent.type === 'DOMAIN-WILDCARD') {
+      for (let j = 0; j < parsedRules.length; j++) {
+        if (i === j) continue;
+        const child = parsedRules[j];
+        if (child.type !== 'DOMAIN') continue;
+        if (matchDomainRule(parent.raw, child.host) !== null) {
+          if (child.policy === parent.policy) {
+            throw new Error('redundant shadowed AI rule in rules/ai-rules.json: ' + child.raw + ' is already covered by ' + parent.raw);
+          }
+          if (i < j) {
+            throw new Error('shadowed AI rule order in rules/ai-rules.json: ' + child.raw + ' is preceded by ' + parent.raw);
+          }
         }
       }
     }

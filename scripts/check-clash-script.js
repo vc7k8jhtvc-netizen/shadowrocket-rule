@@ -4,30 +4,20 @@ Logger.installProcessHandlers(logger, 'FAIL');
 
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { loadClashScript } = require('./lib/clash-sandbox');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 const { loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 
 const scriptPath = process.argv[2];
 if (!scriptPath) throw new Error('usage: node check-clash-script.js <script>');
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(scriptPath, 'utf8');
-const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
+const groupSpec = loadProxyGroups({ root });
 const pipeline = loadRoutingPipeline({ root });
 
-const logs = [];
-const context = {
-  console: {
-    log: m => logs.push({ level: 'log', message: m }),
-    warn: m => logs.push({ level: 'warn', message: m }),
-    error: m => logs.push({ level: 'error', message: m })
-  }
-};
-vm.createContext(context);
-vm.runInContext(source, context, { filename: scriptPath });
-if (typeof context.main !== 'function') throw new Error('main(config) is missing');
+const { context, logs } = loadClashScript({ scriptPath });
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const group = (config, name) => config['proxy-groups'].find(item => item.name === name);
-const expectedOrder = groupSpec.sections.flatMap(section => section.groups.map(item => item.name));
+const expectedOrder = groupSpec.groups.map(item => item.name);
 
 const directInput = {
   dns: { enable: false, marker: 'subscription-dns' },

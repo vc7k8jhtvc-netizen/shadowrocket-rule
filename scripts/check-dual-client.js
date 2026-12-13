@@ -4,16 +4,16 @@ Logger.installProcessHandlers(logger, 'FAIL');
 
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { loadClashScript, testNode } = require('./lib/clash-sandbox');
 const { activeLines, extractSection, parseProxyGroups } = require('./lib/conf-parser');
 const { loadAiRules } = require('./lib/ai-rules-loader');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 const { getClashNonAiRules, getShadowrocketNonAiRules, loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 
 const root = path.resolve(__dirname, '..');
 const shadowrocket = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
-const clashSource = fs.readFileSync(path.join(root, 'Clash_Verge_Rev_Script.js'), 'utf8');
-const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
-const configuredGroups = groupSpec.sections.flatMap(section => section.groups);
+const groupSpec = loadProxyGroups({ root });
+const configuredGroups = groupSpec.groups;
 const aiRules = loadAiRules({ root });
 const pipeline = loadRoutingPipeline({ root });
 
@@ -21,16 +21,14 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 
 const { choices: shadowGroups, filters: shadowFilters } = parseProxyGroups(shadowrocket);
 
-const context = { console: { log() {}, warn() {}, error() {} } };
-vm.createContext(context);
-vm.runInContext(clashSource, context);
+const { source: clashSource, context } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
 const clash = context.main({
   proxies: [
-    { name: 'Hong Kong | HK-01', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' },
-    { name: 'Taiwan | TW-01', type: 'ss', server: '127.0.0.1', port: 2, cipher: 'aes-128-gcm', password: 'test-only' },
-    { name: 'Singapore | SG-01', type: 'ss', server: '127.0.0.1', port: 3, cipher: 'aes-128-gcm', password: 'test-only' },
-    { name: 'Japan | JP-01', type: 'ss', server: '127.0.0.1', port: 4, cipher: 'aes-128-gcm', password: 'test-only' },
-    { name: 'United States | US-01', type: 'ss', server: '127.0.0.1', port: 5, cipher: 'aes-128-gcm', password: 'test-only' }
+    testNode('Hong Kong | HK-01', 1),
+    testNode('Taiwan | TW-01', 2),
+    testNode('Singapore | SG-01', 3),
+    testNode('Japan | JP-01', 4),
+    testNode('United States | US-01', 5)
   ]
 });
 const clashGroups = new Map(clash['proxy-groups'].map(g => [g.name, g]));

@@ -8,6 +8,7 @@ const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 const Logger = require('./lib/logger');
+const { activeLines } = require('./lib/conf-parser');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const YOUTUBE_PREFIX = 'https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/';
@@ -67,10 +68,6 @@ function generatedClashDependencies(root, tempDir) {
   }
   assert(specs.length > 0, 'no Clash external provider URLs found');
   return unique(specs);
-}
-
-function activeLines(text) {
-  return text.split(/\r?\n/).filter(line => !/^\s*(#|$)/.test(line));
 }
 
 function validateDependency(kind, url, text) {

@@ -8,6 +8,7 @@ const {
   loadRoutingPipeline,
   renderClashPostAi,
   renderClashPreAi,
+  renderClashProviderBase,
   renderClashRuleProviders,
   renderShadowrocketPostAi,
   renderShadowrocketPreAi
@@ -25,6 +26,8 @@ const SHADOW_PRE_END = '# <<< END ROUTING PRE-AI <<<';
 const SHADOW_POST_BEGIN = '# >>> BEGIN ROUTING POST-AI (generated from rules/routing-pipeline.json) >>>';
 const SHADOW_POST_END = '# <<< END ROUTING POST-AI <<<';
 
+const CLASH_PROVIDER_BASE_BEGIN = '  // >>> BEGIN GENERATED RULE PROVIDER BASE (generated from rules/routing-pipeline.json) >>>';
+const CLASH_PROVIDER_BASE_END = '  // <<< END GENERATED RULE PROVIDER BASE <<<';
 const CLASH_PROVIDERS_BEGIN = '    // >>> BEGIN GENERATED RULE PROVIDERS (generated from rules/routing-pipeline.json) >>>';
 const CLASH_PROVIDERS_END = '    // <<< END GENERATED RULE PROVIDERS <<<';
 const CLASH_PRE_BEGIN = '    // >>> BEGIN ROUTING PRE-AI (generated from rules/routing-pipeline.json) >>>';
@@ -54,6 +57,13 @@ function main() {
       begin: SHADOW_POST_BEGIN,
       end: SHADOW_POST_END,
       rendered: renderShadowrocketPostAi(pipeline)
+    },
+    {
+      label: 'Clash_Verge_Rev_Script.js rule-provider base',
+      filePath: clashPath,
+      begin: CLASH_PROVIDER_BASE_BEGIN,
+      end: CLASH_PROVIDER_BASE_END,
+      rendered: renderClashProviderBase(pipeline)
     },
     {
       label: 'Clash_Verge_Rev_Script.js rule-providers',

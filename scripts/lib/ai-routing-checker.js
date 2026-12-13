@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 
-const { getSection } = require('./ai-rules-loader');
-const { matchDomainRule, matchFirstRule, sampleHostForRule } = require('./domain-format-validator');
+const { assertSectionLayout, getSection } = require('./ai-rules-loader');
+const { matchFirstRule, sampleHostForRule } = require('./domain-format-validator');
 const {
   CANVA_SUFFIX_PATTERN,
   GEMINI_NEGATIVE_HOSTS,
   SHARED_GOOGLE_HOSTS,
   SHARED_SAAS_HOSTS,
-  assertAbsentFromAi
+  assertAbsentFromAi,
+  assertRoutedToAi
 } = require('./shared-saas-checker');
 
 const EXPECTED_SECTION_IDS = ['openai', 'personal-relay', 'ai-search', 'ai-platforms', 'gemini', 'grok', 'claude', 'canva'];
@@ -30,8 +31,7 @@ function checkAiRouting(context, aiRules) {
   const allAiSourceRules = aiRules.sections.flatMap(section => section.rules);
   const route = context.routeManualRule;
 
-  assert(JSON.stringify(aiRules.sections.map(section => section.id)) === JSON.stringify(EXPECTED_SECTION_IDS),
-    'rules/ai-rules.json section layout drift');
+  assertSectionLayout(aiRules, EXPECTED_SECTION_IDS);
   assert(context.routing.includes('include = WestData.conf'), 'WestData include must be preserved');
 
   // Shared SaaS/CDN dependencies must never be globally captured by AI.
@@ -130,11 +130,7 @@ function checkAiRouting(context, aiRules) {
   assert(geminiRules.includes('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI'),
     'Gemini anchored regional Vertex wildcard missing');
   for (const rule of geminiRules) assert(rule.endsWith(',🤖 AI'), 'Gemini rule must route to AI: ' + rule);
-  const geminiPositiveHosts = geminiRules.map(rule => {
-    const [type, host] = rule.split(',');
-    if (type === 'DOMAIN-WILDCARD') return host.replace(/\*/g, 'regional');
-    return host;
-  });
+  const geminiPositiveHosts = geminiRules.map(sampleHostForRule).filter(Boolean);
   for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
     for (const rule of geminiRules) assert(rules.includes(rule), name + ' missing Gemini/Google AI rule: ' + rule);
     assert(!rules.some(rule => rule.startsWith('DOMAIN-KEYWORD,') && rule.endsWith(',🤖 AI')),
@@ -150,14 +146,7 @@ function checkAiRouting(context, aiRules) {
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(geminiRules),
       name + ' Gemini dedicated-domain rules must match exact AI list');
     assertAbsentFromAi(rules, SHARED_GOOGLE_HOSTS, route, name, 'shared Google host must not be globally routed to AI');
-    for (const host of geminiPositiveHosts) {
-      let policy = null;
-      for (const candidate of rules) {
-        policy = matchDomainRule(candidate, host);
-        if (policy !== null) break;
-      }
-      assert(policy === '🤖 AI', name + ' Gemini host not routed through AI: ' + host);
-    }
+    assertRoutedToAi(rules, geminiPositiveHosts, matchFirstRule, name, 'Gemini host not routed through AI');
     for (const host of GEMINI_NEGATIVE_HOSTS) {
       assert(route(rules, host) !== '🤖 AI', name + ' unintended Gemini AI match: ' + host);
     }
@@ -181,9 +170,7 @@ function checkAiRouting(context, aiRules) {
     assert(apple !== -1 && apple > last, name + ' Claude rules must precede Apple and China/fallback');
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(claudeRules),
       name + ' Claude rules must remain contiguous and complete');
-    for (const host of claudePositiveHosts) {
-      assert(matchFirstRule(rules, host) === '🤖 AI', name + ' Claude host not routed through AI: ' + host);
-    }
+    assertRoutedToAi(rules, claudePositiveHosts, matchFirstRule, name, 'Claude host not routed through AI');
     for (const host of CLAUDE_NEGATIVE_HOSTS) {
       assert(matchFirstRule(rules, host) !== '🤖 AI', name + ' unintended Claude-related AI match: ' + host);
     }

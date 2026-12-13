@@ -6,17 +6,15 @@ Logger.installProcessHandlers(logger, 'FAIL');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const vm = require('vm');
 const net = require('net');
 const dgram = require('dgram');
 const { spawn, spawnSync } = require('child_process');
 const { once } = require('events');
+const { loadClashScript } = require('./lib/clash-sandbox');
 
 const binary = process.argv[2];
 if (!binary) throw new Error('usage: node check-mihomo-runtime.js /path/to/mihomo');
-const ctx = { console: { log() {}, warn() {}, error() {} } };
-vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Clash_Verge_Rev_Script.js'), 'utf8'), ctx);
+const { context: ctx } = loadClashScript({ console: { log() {}, warn() {}, error() {} } });
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 async function freePort() {
   const server = net.createServer();

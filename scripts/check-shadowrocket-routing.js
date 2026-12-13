@@ -5,12 +5,13 @@ Logger.installProcessHandlers(logger, 'FAIL');
 const fs = require('fs');
 const path = require('path');
 const { activeLines, extractSection, listSectionNames, parseProxyGroups } = require('./lib/conf-parser');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 const { getShadowrocketNonAiRules, loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 
 const root = path.resolve(__dirname, '..');
 const routing = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
-const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
-const configuredGroups = groupSpec.sections.flatMap(section => section.groups);
+const groupSpec = loadProxyGroups({ root });
+const configuredGroups = groupSpec.groups;
 const pipeline = loadRoutingPipeline({ root });
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 

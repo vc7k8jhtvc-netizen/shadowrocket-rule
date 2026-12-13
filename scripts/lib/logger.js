@@ -9,7 +9,9 @@
 class Logger {
   constructor(prefix = '[check]', options = {}) {
     this.prefix = prefix;
-    this.verbose = options.verbose || false;
+    this.verbose = options.verbose !== undefined
+      ? Boolean(options.verbose)
+      : Boolean(process.env.DEBUG && process.env.DEBUG !== '0' && process.env.DEBUG !== 'false');
   }
 
   /**

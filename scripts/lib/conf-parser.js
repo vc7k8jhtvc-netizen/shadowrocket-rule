@@ -31,7 +31,7 @@ function activeLines(text) {
 }
 
 function listSectionNames(text) {
-  return [...String(text || '').matchAll(/^\[([^\]]+)\]$/gm)].map(match => match[1]);
+  return [...String(text || '').matchAll(/^\[([^\]]+)\][ \t]*$/gm)].map(match => match[1]);
 }
 
 function parseProxyGroups(text) {

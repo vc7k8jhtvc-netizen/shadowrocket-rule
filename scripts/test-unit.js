@@ -5,8 +5,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const vm = require('vm');
 const Logger = require('./lib/logger');
+const { loadClashScript, testNode } = require('./lib/clash-sandbox');
 const { activeLines, extractSection, listSectionNames, parseProxyGroups } = require('./lib/conf-parser');
 const { replaceBlock } = require('./lib/block-sync');
 const { matchDomainRule, matchFirstRule, parseAiRule, sampleHostForRule } = require('./lib/domain-format-validator');
@@ -111,10 +111,7 @@ test('routing-pipeline-loader renders consistent non-AI rules for both clients',
 });
 
 test('Clash_Verge_Rev_Script top-level helpers and dependency edge cases', () => {
-  const clashSource = fs.readFileSync(path.join(root, 'Clash_Verge_Rev_Script.js'), 'utf8');
-  const ctx = { console: { log() {}, warn() {}, error() {} } };
-  vm.createContext(ctx);
-  vm.runInContext(clashSource, ctx, { filename: 'Clash_Verge_Rev_Script.js' });
+  const { context: ctx } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
 
   assert.strictEqual(ctx.normalizeRulePath('.\\rule_providers\\China.yaml'), 'rule_providers/china.yaml');
   assert.strictEqual(ctx.normalizeRulePath('././rule_providers//China.YAML'), 'rule_providers/china.yaml');
@@ -122,7 +119,7 @@ test('Clash_Verge_Rev_Script top-level helpers and dependency edge cases', () =>
   assert.strictEqual(ctx.isDnsMatcherToken('example.org'), true);
   assert.strictEqual(ctx.isDnsMatcherToken('SubscriptionDomain'), false);
 
-  const node = { name: 'Hong Kong | HK-01', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' };
+  const node = testNode('Hong Kong | HK-01', 1);
   const lowercaseBuiltin = ctx.main({
     proxies: [{ ...node, 'dialer-proxy': 'direct' }],
     dns: { enable: true, nameserver: ['https://1.1.1.1/dns-query#direct&h3=true'] }

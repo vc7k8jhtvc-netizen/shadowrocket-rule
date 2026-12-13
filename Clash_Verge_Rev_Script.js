@@ -435,7 +435,9 @@ function main(config) {
   // ==================== 4. 外部规则集（Rule Providers）定义 ====================
   writeLog('log', '保留订阅 DNS 与 hosts，不改写节点入口解析链路');
 
+  // >>> BEGIN GENERATED RULE PROVIDER BASE (generated from rules/routing-pipeline.json) >>>
   const blackmatrix = 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule';
+  // <<< END GENERATED RULE PROVIDER BASE <<<
   // 生成 blackmatrix7 经典混合规则集（含域名与 IP-CIDR，每日更新，通过默认代理拉取）
   const classicalProvider = (name, fileName = name) => ({
     type: 'http', behavior: 'classical', format: 'yaml',

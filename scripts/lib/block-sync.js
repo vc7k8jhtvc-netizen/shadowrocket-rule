@@ -7,28 +7,40 @@ function assert(ok, message) {
   if (!ok) throw new Error(message);
 }
 
+function findMarkerLineOffsets(normalized, marker) {
+  const offsets = [];
+  let lineStart = 0;
+  while (lineStart <= normalized.length) {
+    const newlineIndex = normalized.indexOf('\n', lineStart);
+    const lineEnd = newlineIndex === -1 ? normalized.length : newlineIndex;
+    if (normalized.slice(lineStart, lineEnd) === marker) {
+      offsets.push({ start: lineStart, end: lineEnd });
+    }
+    if (newlineIndex === -1) break;
+    lineStart = newlineIndex + 1;
+  }
+  return offsets;
+}
+
 function replaceBlock(content, beginMarker, endMarker, rendered, label, options = {}) {
   const normalized = content.replace(/\r\n/g, '\n');
   const markerKind = options.markerKind || 'generated-block';
-  const beginIndex = normalized.indexOf(beginMarker);
-  assert(beginIndex !== -1, label + ': missing ' + markerKind + ' begin marker');
-  assert(
-    normalized.indexOf(beginMarker, beginIndex + beginMarker.length) === -1,
-    label + ': duplicate ' + markerKind + ' begin marker'
-  );
+  const beginMatches = findMarkerLineOffsets(normalized, beginMarker);
+  assert(beginMatches.length > 0, label + ': missing ' + markerKind + ' begin marker');
+  assert(beginMatches.length === 1, label + ': duplicate ' + markerKind + ' begin marker');
 
-  const endIndex = normalized.indexOf(endMarker);
-  assert(endIndex !== -1, label + ': missing ' + markerKind + ' end marker');
-  assert(
-    normalized.indexOf(endMarker, endIndex + endMarker.length) === -1,
-    label + ': duplicate ' + markerKind + ' end marker'
-  );
+  const endMatches = findMarkerLineOffsets(normalized, endMarker);
+  assert(endMatches.length > 0, label + ': missing ' + markerKind + ' end marker');
+  assert(endMatches.length === 1, label + ': duplicate ' + markerKind + ' end marker');
+
+  const beginIndex = beginMatches[0].start;
+  const endIndex = endMatches[0].start;
   assert(beginIndex < endIndex, label + ': ' + markerKind + ' end marker precedes begin marker');
 
   const body = rendered.length > 0
     ? beginMarker + '\n' + rendered + '\n' + endMarker
     : beginMarker + '\n' + endMarker;
-  const updated = normalized.slice(0, beginIndex) + body + normalized.slice(endIndex + endMarker.length);
+  const updated = normalized.slice(0, beginIndex) + body + normalized.slice(endMatches[0].end);
   return { normalized, updated, changed: updated !== normalized };
 }
 

@@ -5,6 +5,7 @@ Logger.installProcessHandlers(logger, 'FAIL');
 const fs = require('fs');
 const path = require('path');
 const { extractSection } = require('./lib/conf-parser');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 
 const input = process.argv[2];
 if (!input) {
@@ -13,14 +14,7 @@ if (!input) {
 }
 
 const root = path.resolve(__dirname, '..');
-const groupSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
-const configuredGroups = groupSpec.sections.flatMap(section => section.groups);
-const manualGroup = configuredGroups.find(group => group.kind === 'manual');
-const regionGroups = configuredGroups.filter(group => group.kind === 'region');
-if (!manualGroup || regionGroups.length === 0) {
-  logger.error('FAIL: rules/proxy-groups.json missing manual or region filter definitions');
-  process.exit(1);
-}
+const { manualGroup, regionGroups } = loadProxyGroups({ root });
 
 const file = path.resolve(process.cwd(), input);
 const text = fs.readFileSync(file, 'utf8');
