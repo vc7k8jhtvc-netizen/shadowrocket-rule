@@ -62,20 +62,13 @@ MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm ru
 3. **修改非 AI 规则或上游规则集**：编辑 `rules/routing-pipeline.json`，运行 `npm run sync:routing && npm run check:quick`。
 4. **发布新版本或更新 Mihomo 基线**：只修改 `config.json`（`scriptVersion` 或 `mihomoVersion`/`mihomoChecksum`/`mihomoDownloadUrl`），运行 `npm run version:sync`，在 `CHANGELOG.md` 顶部补充版本段（含 ``内部版本升至 `vX.Y.Z` ``），最后运行 `npm run check:parallel && npm test`。
 
-## 维护红线与实机基线
+## 维护红线
 
 - **私人订阅与外部配置**：`WestData.conf` 为供应商维护的只读输入（私有配置存 Google Drive，不在仓库固化 file ID，严禁提交 GitHub）；本地校验仅检查 `[Proxy]` 命名与 5 个地区节点池非空。`Shadowrocket_Routing.conf` 的 `[General]` 仅保留 `include = WestData.conf`，末尾固定 3 条显式终结规则（不使用 `FINAL`）。
 - **策略与规则红线**：不得重新引入通用 Advertising 黑名单、`Custom.list`、`OpenAI_Voice` 或 `📺 Apple TV`；不得将共享 SaaS / Google 公共主机（WorkOS、Intercom、Stripe、Cloudflare、Auth0、Statsig、`www.googleapis.com`、`accounts.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等）全局归入 `🤖 AI`；个人 AI 中转仅限 `a6api.vip` / `a6api.com`；AI 规则禁止使用 `DOMAIN-KEYWORD` 与裸 TLD 通配（如 `*.com`）。
 - **Clash 扩展脚本契约**：继承订阅 DNS / hosts / IPv6，递归保留被引用依赖（`dialer-proxy`、`empty-fallback`、Provider、`ntp`、`listeners`、`tunnels`、DNS `#策略组` / `#RULES` / `rule-set:`），校验失败不部分改写输入；不强制改写应用层 `mode`；空地区节点池按 `REJECT` 失败关闭；`GEOIP,CN,DIRECT` 前的所有古典规则集统一附加 `no-resolve`，`GEOIP` 本身不加 `no-resolve`。
 - **YouTube 模块契约**：MITM 仅限 `*.googlevideo.com` 与 `youtubei.googleapis.com`，UDP 拒绝规则仅匹配上述两域，脚本路径必须跟随 `Maasea/sgmodule/master`（禁止锁死 40 位 commit SHA），不含 CA 材料。
-
-### 历史实机验证基线
-
-| 日期 | 客户端 / 环境 | 验证范围 |
-|---|---|---|
-| 2026-11-08 | Clash Verge Rev `v2.5.10`（Mihomo `v1.19.33`，Windows 系统代理，`enable_dns_settings: false`、`mode: rule`） | `v2.7.23`–`v2.7.24` 全量回归（含 `a6api.vip` / `a6api.com`） |
-| 2026-10-06 | Shadowrocket + Clash Verge Rev `v2.5.7` | Claude / Anthropic 分流与当时 Maasea YouTube 增强 |
-| 2026-09-09 | Shadowrocket | `include = WestData.conf` 配合 3 条显式终结规则隔离旧规则 |
+- **验证标准**：变更以本地与 CI 自动化检查及测试（`npm run check:parallel`、`npm test`）通过为准，不再要求额外设备端实机核验。
 
 ## 常见报错速查
 

@@ -37,7 +37,7 @@
 
 > **直连例外**：`Lan`、`deepseek.com`、Canva 可画中国大陆域名（`canva.cn` 等）、`bytedance.com` / `bytedance.net` 及中国大陆规则（`China` / `China_Domain` / `GEOIP,CN`）均走 `DIRECT`。
 
-## 连接日志核验
+## 常见分流示例
 
 | 样本 | 预期出口 |
 |---|---|
@@ -48,17 +48,6 @@
 | `github.com`、`docker.io`、`pypi.org`、`gitlab.com`、`wikipedia.org` | `💻 开发工具` |
 | `jable.tv`、`missav.ws`、`asmr.one` | `🔞 NSFW` |
 | `steampowered.com`、其他未匹配域名 | `🐟 漏网之鱼` |
-
-### 待实机核验清单（v2.7.25–v2.7.46）
-
-以下改动均已通过静态校验、双端一致性与 Mihomo 回归，待下次更新客户端配置时一次性完成设备端连接日志复测（`v2.7.44–v2.7.46` 仅涉及数据源与校验加固，未改变分流策略语义）：
-
-| 版本范围 | 待核验项 | 目标客户端 |
-|---|---|---|
-| v2.7.25–v2.7.31 / v2.7.33 | Canva（`.cn` 直连 / 国际走 AI）、Exa / Tavily / Supabase / Hugging Face、Gemini / Antigravity 与 `*-aiplatform.googleapis.com` 命中 `🤖 AI` | Shadowrocket + Clash |
-| v2.7.32–v2.7.33 | Clash `apple.com` / `bilibili.com` 根域名命中（`+.` 语法）与 `GEOIP` 前零提前 DNS 解析 | Clash Verge Rev |
-| v2.7.35–v2.7.40 | `Adult.list` 命中 `🔞 NSFW`；Claude/Grok 扩展与 `jina.ai` 生效；`💻 开发工具` 13 条内联域名命中；移除 `Custom.list`、OpenAI Voice 与 `jnn-pa`/`waa-pa` 后正常 | Shadowrocket + Clash |
-| v2.7.41–v2.7.43 | `netflix.com` / `nflxvideo.net` / `fast.com` 命中 `🎬 Netflix`（默认 `🇸🇬 新加坡`）；撤回 `📺 Apple TV` 后回落至 `🍎 Apple` / 兜底 | Shadowrocket + Clash |
 
 ## 相关文档
 
