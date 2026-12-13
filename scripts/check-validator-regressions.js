@@ -348,6 +348,8 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-routing-hardening.js', [], 1, 'Supabase/HuggingFace AI platform rule');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,canvastatus.com,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Canva dedicated-domain rules');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI\n', ''));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'GitHub Copilot rules');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Adult.list,🔞 NSFW\n', ''));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'Adult.list routing rule missing'),

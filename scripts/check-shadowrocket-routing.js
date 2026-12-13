@@ -155,6 +155,7 @@ const requiredOrder = [
   'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
   'DOMAIN-SUFFIX,gemini.google,🤖 AI',
   'DOMAIN-SUFFIX,grok.com,🤖 AI',
+  'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI',
   ...expectedNonAi.slice(preAiCount)
 ];
 let previous = -1;

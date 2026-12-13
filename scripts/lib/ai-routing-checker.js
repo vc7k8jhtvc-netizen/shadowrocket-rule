@@ -12,7 +12,7 @@ const {
   assertRoutedToAi
 } = require('./shared-saas-checker');
 
-const EXPECTED_SECTION_IDS = ['openai', 'personal-relay', 'ai-search', 'ai-platforms', 'gemini', 'grok', 'claude', 'canva'];
+const EXPECTED_SECTION_IDS = ['openai', 'personal-relay', 'ai-search', 'ai-platforms', 'gemini', 'grok', 'claude', 'copilot', 'canva'];
 const CLAUDE_NEGATIVE_HOSTS = ['unrelated.example', 'fakeclaude.ai.evil.example', 'cdn.jsdelivr.net', 'deepseek.com'];
 
 function assert(ok, message) {
@@ -48,6 +48,7 @@ function checkAiRouting(context, aiRules) {
   for (const anchor of [
     'DOMAIN-SUFFIX,openai.com,🤖 AI',
     'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
+    'DOMAIN,openai-api.arkoselabs.com,🤖 AI',
     'DOMAIN-WILDCARD,chatgpt-async-webps-prod-*.webpubsub.azure.com,🤖 AI'
   ]) {
     assert(openaiRules.includes(anchor), 'OpenAI core anchor missing from ai-rules.json: ' + anchor);
@@ -178,6 +179,29 @@ function checkAiRouting(context, aiRules) {
     }
   }
 
+  const copilotRules = sectionRules(aiRules, 'copilot');
+  for (const anchor of ['DOMAIN-SUFFIX,githubcopilot.com,🤖 AI', 'DOMAIN,copilot-proxy.githubusercontent.com,🤖 AI']) {
+    assert(copilotRules.includes(anchor), 'GitHub Copilot AI rule missing: ' + anchor);
+  }
+  for (const rule of copilotRules) {
+    assert(rule.endsWith(',🤖 AI') && !rule.startsWith('DOMAIN-KEYWORD,'),
+      'GitHub Copilot rules must route dedicated domains to AI: ' + rule);
+  }
+  for (const [name, rules] of clients) {
+    const first = rules.indexOf(copilotRules[0]);
+    const last = rules.indexOf(copilotRules[copilotRules.length - 1]);
+    assert(first !== -1 && last !== -1, name + ' GitHub Copilot rules missing');
+    const claudeLast = rules.indexOf(claudeRules[claudeRules.length - 1]);
+    assert(claudeLast !== -1 && first > claudeLast, name + ' GitHub Copilot rules must follow Claude');
+    const github = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/GitHub\/GitHub\.list|,GitHub,💻 开发工具)/.test(rule));
+    assert(github !== -1 && github > last, name + ' GitHub Copilot rules must precede GitHub rule-set');
+    assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(copilotRules),
+      name + ' GitHub Copilot rules must remain contiguous and complete');
+    assertRoutedToAi(rules, ['api.githubcopilot.com', 'copilot-proxy.githubusercontent.com'], matchFirstRule, name, 'GitHub Copilot host not routed through AI');
+    assert(matchFirstRule(rules, 'raw.githubusercontent.com') !== '🤖 AI',
+      name + ' must not route non-Copilot githubusercontent.com hosts through AI');
+  }
+
   const expectedCanvaRules = sectionRules(aiRules, 'canva');
   assert(expectedCanvaRules.includes('DOMAIN-SUFFIX,canva.cn,DIRECT'),
     'Canva dedicated-domain rules must keep canva.cn DIRECT');
@@ -206,9 +230,9 @@ function checkAiRouting(context, aiRules) {
       name + ' Canva dedicated-domain rules must match exact DIRECT/AI list');
     const first = rules.indexOf(expectedCanvaRules[0]);
     const last = rules.indexOf(expectedCanvaRules[expectedCanvaRules.length - 1]);
-    const claudeLast = rules.indexOf(claudeRules[claudeRules.length - 1]);
+    const copilotLast = rules.indexOf(copilotRules[copilotRules.length - 1]);
     assert(first !== -1 && last !== -1, name + ' Canva rules missing');
-    assert(claudeLast !== -1 && first > claudeLast, name + ' Canva rules must follow Claude');
+    assert(copilotLast !== -1 && first > copilotLast, name + ' Canva rules must follow Copilot');
     assert(github > last && apple > last, name + ' Canva rules must precede GitHub, Apple and China/fallback');
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(expectedCanvaRules),
       name + ' Canva rules must remain contiguous');

@@ -540,6 +540,7 @@ function main(config) {
     'DOMAIN,openaicom.imgix.net,🤖 AI',
     'DOMAIN,openaicomproductionae4b.blob.core.windows.net,🤖 AI',
     'DOMAIN,production-openaicom-storage.azureedge.net,🤖 AI',
+    'DOMAIN,openai-api.arkoselabs.com,🤖 AI',
     'DOMAIN-WILDCARD,chatgpt-async-webps-prod-*.webpubsub.azure.com,🤖 AI',
     // OpenAI 共享依赖（WorkOS、Intercom、Stripe、Cloudflare、Apple、Datadog）保持正常分流。
     // 个人 AI 中转
@@ -677,6 +678,10 @@ function main(config) {
     'DOMAIN-SUFFIX,claudeusercontent.com,🤖 AI',
     'DOMAIN,servd-anthropic-website.b-cdn.net,🤖 AI',
     'DOMAIN,o1158394.ingest.us.sentry.io,🤖 AI',
+    // GitHub Copilot
+    // 置于 GitHub 规则集之前，避免 Copilot 接口经默认代理（香港）触发地区限制。
+    'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI',
+    'DOMAIN,copilot-proxy.githubusercontent.com,🤖 AI',
     // Canva
     // Canva 可画（中国大陆服务）直连；其余 Canva 自有域名走 AI。
     'DOMAIN-SUFFIX,canva.cn,DIRECT',

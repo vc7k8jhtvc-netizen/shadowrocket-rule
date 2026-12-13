@@ -267,6 +267,8 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid'] };
       } else if (name === 'China_Domain') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.china-audit.invalid'] };
+      } else if (name === 'GitHub') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,githubcopilot.com', 'DOMAIN-SUFFIX,githubusercontent.com'] };
       } else if (name === 'Microsoft') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,edgesuite.net'] };
       } else if (name === 'Twitter') {
@@ -335,6 +337,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
 
     const routeCases = [
       ['http://us-central1-aiplatform.googleapis.com/', 'us-central1-aiplatform.googleapis.com', 'SG', 'Vertex AI DOMAIN-WILDCARD'],
+      ['http://openai-api.arkoselabs.com/', 'openai-api.arkoselabs.com', 'SG', 'OpenAI dedicated Arkose host routes to AI'],
+      ['http://api.githubcopilot.com/', 'api.githubcopilot.com', 'SG', 'GitHub Copilot routes to AI before GitHub'],
+      ['http://raw.githubusercontent.com/', 'raw.githubusercontent.com', 'TW', 'Non-Copilot GitHub content routes to 开发工具'],
       ['http://chatgpt-async-webps-prod-eastus.webpubsub.azure.com/', 'chatgpt-async-webps-prod-eastus.webpubsub.azure.com', 'SG', 'OpenAI WebPubSub DOMAIN-WILDCARD'],
       ['http://grok.x.com/', 'grok.x.com', 'SG', 'Grok x.com precedes Twitter'],
       ['http://x.com/', 'x.com', 'JP', 'Twitter x.com remains social media'],
