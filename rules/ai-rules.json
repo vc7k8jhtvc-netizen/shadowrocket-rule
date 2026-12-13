@@ -202,13 +202,16 @@
     },
     {
       "id": "copilot",
-      "title": "GitHub Copilot",
+      "title": "GitHub Copilot / Microsoft Copilot",
       "headerComments": [
-        "置于 GitHub 规则集之前，避免 Copilot 接口经默认代理（香港）触发地区限制。"
+        "置于 GitHub 与 Microsoft 规则集之前，避免 GitHub Copilot 与 Microsoft Copilot 经默认代理（香港）或直连触发地区限制。"
       ],
       "rules": [
         "DOMAIN-SUFFIX,githubcopilot.com,🤖 AI",
-        "DOMAIN,copilot-proxy.githubusercontent.com,🤖 AI"
+        "DOMAIN,copilot-proxy.githubusercontent.com,🤖 AI",
+        "DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI",
+        "DOMAIN-SUFFIX,copilot.com,🤖 AI",
+        "DOMAIN-SUFFIX,copilot.cloud.microsoft,🤖 AI"
       ]
     },
     {
@@ -234,6 +237,24 @@
         "DOMAIN-SUFFIX,canva-hosted-embed.com,🤖 AI",
         "DOMAIN-SUFFIX,canvacode.com,🤖 AI",
         "DOMAIN-SUFFIX,canvastatus.com,🤖 AI"
+      ]
+    },
+    {
+      "id": "other-ai",
+      "title": "Cursor / Perplexity / OpenRouter / Poe / Manus",
+      "rules": [
+        "DOMAIN-SUFFIX,cursor.com,🤖 AI",
+        "DOMAIN-SUFFIX,cursor.sh,🤖 AI",
+        "DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI",
+        "DOMAIN-SUFFIX,cursorapi.com,🤖 AI",
+        "DOMAIN-SUFFIX,perplexity.ai,🤖 AI",
+        "DOMAIN-SUFFIX,perplexity.com,🤖 AI",
+        "DOMAIN-SUFFIX,pplx.ai,🤖 AI",
+        "DOMAIN-SUFFIX,openrouter.ai,🤖 AI",
+        "DOMAIN-SUFFIX,poe.com,🤖 AI",
+        "DOMAIN-SUFFIX,poecdn.net,🤖 AI",
+        "DOMAIN-SUFFIX,manus.im,🤖 AI",
+        "DOMAIN-SUFFIX,manuscdn.com,🤖 AI"
       ]
     }
   ]

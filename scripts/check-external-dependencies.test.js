@@ -4,32 +4,62 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DEFAULT_ROOT, checkExternalDependencies, extractDependencies, validateDependency } = require('./check-external-dependencies');
+const {
+  DEFAULT_ROOT,
+  MONITORED_REPOSITORIES,
+  ZSTD_MAGIC,
+  checkExternalDependencies,
+  checkMonitoredRepositories,
+  extractDependencies,
+  validateDependency
+} = require('./check-external-dependencies');
 
 const silentLogger = { info() {}, success() {}, warn() {}, error() {} };
 const youtubeScript = '/* upstream fixture */\nconst ok = true;\n' + '/* padding */\n'.repeat(64);
+const validMrsBuffer = Buffer.concat([ZSTD_MAGIC, Buffer.from('MRS1' + '0'.repeat(48), 'utf8')]);
 
-function response(text) {
+function textResponse(text) {
   return { ok: true, status: 200, text: async () => text };
 }
 
+function binaryResponse(buf) {
+  return {
+    ok: true,
+    status: 200,
+    arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    text: async () => buf.toString('utf8')
+  };
+}
+
 function fixtureFor(url, scenario) {
-  if (url.includes('/Script/Youtube/')) return youtubeScript;
+  if (url.startsWith('https://api.github.com/repos/')) {
+    const repo = url.slice('https://api.github.com/repos/'.length);
+    if (scenario === 'archived-metacubex' && repo === 'MetaCubeX/meta-rules-dat') {
+      return textResponse(JSON.stringify({ full_name: repo, archived: true, disabled: false, pushed_at: '2026-12-01T00:00:00Z' }));
+    }
+    if (scenario === 'archived-maasea' && repo === 'Maasea/sgmodule') {
+      return textResponse(JSON.stringify({ full_name: repo, archived: true, disabled: false, pushed_at: '2026-12-01T00:00:00Z' }));
+    }
+    return textResponse(JSON.stringify({ full_name: repo, archived: false, disabled: false, pushed_at: '2026-12-12T00:00:00Z' }));
+  }
+  if (url.includes('/Script/Youtube/')) return textResponse(youtubeScript);
+  if (url.endsWith('.mrs')) {
+    if (scenario === 'invalid-mrs-magic') return binaryResponse(Buffer.from('not-a-zstd-mrs-payload-at-all-1234567890', 'utf8'));
+    if (scenario === 'tiny-mrs') return binaryResponse(Buffer.concat([ZSTD_MAGIC, Buffer.from('tiny', 'utf8')]));
+    return binaryResponse(validMrsBuffer);
+  }
   if (scenario === 'empty-adult' && url.endsWith('/Adult.list')) {
-    return '# only comments\n\n';
+    return textResponse('# only comments\n\n');
   }
-  if (scenario === 'malformed-classical' && url.endsWith('.yaml') && !url.includes('_Domain.yaml')) {
-    return '# malformed but non-empty\nDOMAIN-SUFFIX,example.com\n';
+  if (scenario === 'unconverted-domain-set' && url.includes('/rules/shadowrocket/geosite-')) {
+    return textResponse('# unconverted\n+.example.com\n');
   }
-  if (scenario === 'empty-classical' && url.endsWith('.yaml') && !url.includes('_Domain.yaml')) {
-    return '# empty payload\npayload:\n';
+  if (scenario === 'missing-no-resolve-geoip' && url.includes('/rules/shadowrocket/geoip-')) {
+    return textResponse('# missing no-resolve\nIP-CIDR,10.0.0.0/8\n');
   }
-  if (scenario === 'domain-dot' && url.includes('_Domain.yaml')) {
-    return "# fixture\npayload:\n  - '+.example.com'\n  - '.legacy.example.com'\n";
-  }
-  if (url.includes('_Domain.yaml')) return "# fixture\npayload:\n  - '+.example.com'\n";
-  if (url.endsWith('.yaml')) return '# fixture\npayload:\n  - DOMAIN-SUFFIX,example.com\n';
-  return '# fixture\nDOMAIN-SUFFIX,example.com\n';
+  if (url.includes('/rules/shadowrocket/geosite-')) return textResponse('# fixture\n.example.com\nsub.example.com\n');
+  if (url.includes('/rules/shadowrocket/geoip-')) return textResponse('# fixture\nIP-CIDR,198.51.100.0/24,no-resolve\nIP-CIDR,2001:db8::/32,no-resolve\n');
+  return textResponse('# fixture\nDOMAIN-SUFFIX,example.com\n');
 }
 
 async function expectFailure(label, fn, diagnostic) {
@@ -69,6 +99,12 @@ async function main() {
     if (!extracted.selfUrls.some(url => url.endsWith('/Adult.list'))) {
       throw new Error('extractDependencies must include self-hosted Adult.list');
     }
+    if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-netflix.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket geosite rules');
+    }
+    if (!extracted.shadowrocketGeoipUrls.some(url => url.endsWith('/rules/shadowrocket/geoip-netflix.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket geoip rules');
+    }
 
     let inFlight = 0;
     let peakInFlight = 0;
@@ -77,14 +113,16 @@ async function main() {
     const checked = await checkExternalDependencies({
       modulePath: validModule,
       concurrency: 4,
+      retryDelayMs: 0,
       summaryFile,
+      githubToken: 'test-token',
       fetchImpl: async url => {
         fetchCounts.set(url, (fetchCounts.get(url) || 0) + 1);
         inFlight++;
         if (inFlight > peakInFlight) peakInFlight = inFlight;
         await new Promise(resolve => setTimeout(resolve, 10));
         inFlight--;
-        return response(fixtureFor(url, 'valid'));
+        return fixtureFor(url, 'valid');
       },
       logger: silentLogger
     });
@@ -93,6 +131,11 @@ async function main() {
     if (fetchCounts.get(adultUrl) !== 1) {
       throw new Error('Adult.list must be fetched once despite shared Shadowrocket/Clash checks, got ' + fetchCounts.get(adultUrl));
     }
+    for (const repo of MONITORED_REPOSITORIES) {
+      if (fetchCounts.get('https://api.github.com/repos/' + repo) !== 1) {
+        throw new Error('monitored repo must be checked once: ' + repo);
+      }
+    }
     if (peakInFlight < 2 || peakInFlight > 4) {
       throw new Error('expected bounded concurrency between 2 and 4, got peak=' + peakInFlight);
     }
@@ -100,33 +143,54 @@ async function main() {
     if (!summaryText.includes('External Dependency Check Summary') || !summaryText.includes('/Adult.list')) {
       throw new Error('step summary missing Adult.list table entry');
     }
+    if (!summaryText.includes('Upstream Repository Health') || !summaryText.includes('MetaCubeX/meta-rules-dat')) {
+      throw new Error('step summary missing Upstream Repository Health table entry');
+    }
 
     for (const [scenario, diagnostic] of [
       ['empty-adult', 'no active entries'],
-      ['malformed-classical', 'lost YAML payload structure'],
-      ['empty-classical', 'has no active YAML payload entries'],
-      ['domain-dot', "uses leading '.' entries"]
+      ['invalid-mrs-magic', 'not a valid zstd-compressed MRS payload'],
+      ['tiny-mrs', 'unexpectedly small'],
+      ['unconverted-domain-set', 'DOMAIN-SET'],
+      ['missing-no-resolve-geoip', 'no-resolve'],
+      ['archived-metacubex', 'upstream repository is archived: MetaCubeX/meta-rules-dat'],
+      ['archived-maasea', 'upstream repository is archived: Maasea/sgmodule']
     ]) {
       await expectFailure(scenario, () => checkExternalDependencies({
         modulePath: validModule,
+        retryDelayMs: 0,
         summaryFile: '',
-        fetchImpl: async url => response(fixtureFor(url, scenario)),
+        fetchImpl: async url => fixtureFor(url, scenario),
         logger: silentLogger
       }), diagnostic);
     }
 
     await expectFailure('multiple failures aggregated', () => checkExternalDependencies({
       modulePath: validModule,
+      retryDelayMs: 0,
       summaryFile: '',
       fetchImpl: async url => {
-        if (url.endsWith('/Adult.list')) return response('# empty\n');
-        if (url.includes('_Domain.yaml')) return response("# bad\npayload:\n  - '.bad.example'\n");
-        return response(fixtureFor(url, 'valid'));
+        if (url.endsWith('/Adult.list')) return textResponse('# empty\n');
+        if (url.endsWith('/Maasea/sgmodule')) return textResponse(JSON.stringify({ archived: true, disabled: false }));
+        return fixtureFor(url, 'valid');
       },
       logger: silentLogger
     }), 'external dependency checks failed');
 
+    const repoResults = await checkMonitoredRepositories({
+      retryDelayMs: 0,
+      githubToken: 'token-123',
+      fetchImpl: async url => fixtureFor(url, 'valid'),
+      logger: silentLogger
+    });
+    if (repoResults.length !== 2 || !repoResults.every(item => item.ok && item.archived === false)) {
+      throw new Error('checkMonitoredRepositories failed on valid active repos');
+    }
+
     await expectFailure('HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '<!doctype html><html>not found</html>')), 'HTML/error content');
+    validateDependency('clash:domain:mrs', 'https://example.invalid/geosite.mrs', validMrsBuffer);
+    validateDependency('clash:ipcidr:mrs', 'https://example.invalid/geoip.mrs', validMrsBuffer);
+    await expectFailure('bad mrs payload', () => Promise.resolve(validateDependency('clash:domain:mrs', 'https://example.invalid/bad.mrs', Buffer.from('<!doctype html><html>404</html>', 'utf8'))), 'HTML/error content');
     validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');
     validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\nDOMAIN-SUFFIX,foo.example\n');
     await expectFailure('leading-dot text domain', () => Promise.resolve(validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\n.example.com\nDOMAIN-SUFFIX,foo.example\n')), "leading '.'");

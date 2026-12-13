@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.7.47
+ * 版本：v2.8.0
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -317,7 +317,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.7.47';
+  const scriptVersion = 'v2.8.0';
   writeLog('log', `开始生成 Clash Verge Rev 配置 (${scriptVersion})`);
 
   // ==================== 1. 订阅基础校验与节点收集 ====================
@@ -447,45 +447,50 @@ function main(config) {
   writeLog('log', '保留订阅 DNS 与 hosts，不改写节点入口解析链路');
 
   // >>> BEGIN GENERATED RULE PROVIDER BASE (generated from rules/routing-pipeline.json) >>>
-  const blackmatrix = 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule';
+  const metaRules = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta';
   // <<< END GENERATED RULE PROVIDER BASE <<<
-  // 生成 blackmatrix7 经典混合规则集（含域名与 IP-CIDR，每日更新，通过默认代理拉取）
-  const classicalProvider = (name, fileName = name) => ({
-    type: 'http', behavior: 'classical', format: 'yaml',
-    url: `${blackmatrix}/Clash/${name}/${fileName}.yaml`,
-    path: `./rule_providers/${fileName}.yaml`, interval: 86400, proxy: '🚀 默认代理'
+  // 生成 MetaCubeX/meta-rules-dat 域名二进制规则集（.mrs，每日更新，通过默认代理拉取）
+  const geositeProvider = (name) => ({
+    type: 'http', behavior: 'domain', format: 'mrs',
+    url: `${metaRules}/geo/geosite/${name}.mrs`,
+    path: `./rule_providers/geosite-${name}.mrs`, interval: 86400, proxy: '🚀 默认代理'
   });
-  // 生成 blackmatrix7 纯域名规则集（对应 Shadowrocket 的 DOMAIN-SET）
-  const domainProvider = (name) => ({
-    type: 'http', behavior: 'domain', format: 'yaml',
-    url: `${blackmatrix}/Clash/${name}/${name}_Domain.yaml`,
-    path: `./rule_providers/${name}_Domain.yaml`, interval: 86400, proxy: '🚀 默认代理'
+  // 生成 MetaCubeX/meta-rules-dat IP-CIDR 二进制规则集（.mrs，每日更新，通过默认代理拉取）
+  const geoipProvider = (name) => ({
+    type: 'http', behavior: 'ipcidr', format: 'mrs',
+    url: `${metaRules}/geo/geoip/${name}.mrs`,
+    path: `./rule_providers/geoip-${name}.mrs`, interval: 86400, proxy: '🚀 默认代理'
   });
 
   const ruleProviders = {
     // >>> BEGIN GENERATED RULE PROVIDERS (generated from rules/routing-pipeline.json) >>>
-    Lan: classicalProvider('Lan'),
-    // Apple 与 China 均同时挂载 classical + domain 两套规则集，与小火箭保持一致
-    Apple: classicalProvider('Apple'),
-    Apple_Domain: domainProvider('Apple'),
-    Microsoft: classicalProvider('Microsoft'),
-    GitHub: classicalProvider('GitHub'),
-    Telegram: classicalProvider('Telegram'),
-    Twitter: classicalProvider('Twitter'),
-    Instagram: classicalProvider('Instagram'),
-    TikTok: classicalProvider('TikTok'),
-    YouTube: classicalProvider('YouTube'),
-    // 上游 Clash/Netflix/Netflix.yaml 不含 IP 段；改用 Netflix_Classical.yaml 与小火箭 Netflix.list 保持一致
-    Netflix: classicalProvider('Netflix', 'Netflix_Classical'),
-    Google: classicalProvider('Google'),
+    // 局域网域名与保留地址（MetaCubeX geosite/private + geoip/private）
+    Lan: geositeProvider('private'),
+    Lan_IP: geoipProvider('private'),
+    GitHub: geositeProvider('github'),
+    Telegram: geositeProvider('telegram'),
+    Telegram_IP: geoipProvider('telegram'),
+    Twitter: geositeProvider('twitter'),
+    Twitter_IP: geoipProvider('twitter'),
+    Instagram: geositeProvider('instagram'),
+    TikTok: geositeProvider('tiktok'),
+    YouTube: geositeProvider('youtube'),
+    // Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）
+    Netflix: geositeProvider('netflix'),
+    Netflix_IP: geoipProvider('netflix'),
+    Google: geositeProvider('google'),
+    Google_IP: geoipProvider('google'),
     // 本仓库自维护的 NSFW 文本格式规则列表
     Adult: {
       type: 'http', behavior: 'classical', format: 'text',
       url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Adult.list',
       path: './rule_providers/Adult.list', interval: 86400, proxy: '🚀 默认代理'
     },
-    China: classicalProvider('China'),
-    China_Domain: domainProvider('China')
+    Apple: geositeProvider('apple'),
+    Microsoft: geositeProvider('microsoft'),
+    // 中国大陆域名与 IP 段（MetaCubeX geosite/cn + geoip/cn）
+    China: geositeProvider('cn'),
+    China_IP: geoipProvider('cn')
     // <<< END GENERATED RULE PROVIDERS <<<
   };
 
@@ -506,12 +511,13 @@ function main(config) {
   config.profile = Object.assign({}, config.profile || {}, { 'store-selected': true, 'store-fake-ip': true });
 
   // ==================== 6. 分流规则（与 Shadowrocket 保持严格一致） ====================
-  // 所有基于 classical 规则集的 RULE-SET 均附带 no-resolve，避免在纯域名规则匹配前触发额外 DNS 解析；
-  // 末尾 GEOIP,CN,DIRECT 不加 no-resolve，以实现域名未命中时的境内 IP 直连兜底。
+  // ipcidr 与 classical 规则集统一附带 no-resolve，避免在纯域名规则匹配前触发额外 DNS 解析；
+  // domain 类 .mrs 规则集仅匹配域名本身不触发解析；末尾 GEOIP,CN,DIRECT 不加 no-resolve，以实现境内 IP 直连兜底。
   config.rules = [
     // >>> BEGIN ROUTING PRE-AI (generated from rules/routing-pipeline.json) >>>
     // 局域网及高优先级直连
-    'RULE-SET,Lan,DIRECT,no-resolve',
+    'RULE-SET,Lan,DIRECT',
+    'RULE-SET,Lan_IP,DIRECT,no-resolve',
     'DOMAIN-SUFFIX,deepseek.com,DIRECT',
     'DOMAIN-SUFFIX,doubao.com,DIRECT',
     'DOMAIN-SUFFIX,volcengine.com,DIRECT',
@@ -678,10 +684,13 @@ function main(config) {
     'DOMAIN-SUFFIX,claudeusercontent.com,🤖 AI',
     'DOMAIN,servd-anthropic-website.b-cdn.net,🤖 AI',
     'DOMAIN,o1158394.ingest.us.sentry.io,🤖 AI',
-    // GitHub Copilot
-    // 置于 GitHub 规则集之前，避免 Copilot 接口经默认代理（香港）触发地区限制。
+    // GitHub Copilot / Microsoft Copilot
+    // 置于 GitHub 与 Microsoft 规则集之前，避免 GitHub Copilot 与 Microsoft Copilot 经默认代理（香港）或直连触发地区限制。
     'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI',
     'DOMAIN,copilot-proxy.githubusercontent.com,🤖 AI',
+    'DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI',
+    'DOMAIN-SUFFIX,copilot.com,🤖 AI',
+    'DOMAIN-SUFFIX,copilot.cloud.microsoft,🤖 AI',
     // Canva
     // Canva 可画（中国大陆服务）直连；其余 Canva 自有域名走 AI。
     'DOMAIN-SUFFIX,canva.cn,DIRECT',
@@ -700,10 +709,23 @@ function main(config) {
     'DOMAIN-SUFFIX,canva-hosted-embed.com,🤖 AI',
     'DOMAIN-SUFFIX,canvacode.com,🤖 AI',
     'DOMAIN-SUFFIX,canvastatus.com,🤖 AI',
+    // Cursor / Perplexity / OpenRouter / Poe / Manus
+    'DOMAIN-SUFFIX,cursor.com,🤖 AI',
+    'DOMAIN-SUFFIX,cursor.sh,🤖 AI',
+    'DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI',
+    'DOMAIN-SUFFIX,cursorapi.com,🤖 AI',
+    'DOMAIN-SUFFIX,perplexity.ai,🤖 AI',
+    'DOMAIN-SUFFIX,perplexity.com,🤖 AI',
+    'DOMAIN-SUFFIX,pplx.ai,🤖 AI',
+    'DOMAIN-SUFFIX,openrouter.ai,🤖 AI',
+    'DOMAIN-SUFFIX,poe.com,🤖 AI',
+    'DOMAIN-SUFFIX,poecdn.net,🤖 AI',
+    'DOMAIN-SUFFIX,manus.im,🤖 AI',
+    'DOMAIN-SUFFIX,manuscdn.com,🤖 AI',
     // <<< END AI RULES <<<
     // >>> BEGIN ROUTING POST-AI (generated from rules/routing-pipeline.json) >>>
     // 开发工具与技术资料站点
-    'RULE-SET,GitHub,💻 开发工具,no-resolve',
+    'RULE-SET,GitHub,💻 开发工具',
     'DOMAIN-SUFFIX,docker.io,💻 开发工具',
     'DOMAIN-SUFFIX,docker.com,💻 开发工具',
     'DOMAIN-SUFFIX,dhi.io,💻 开发工具',
@@ -718,27 +740,38 @@ function main(config) {
     'DOMAIN-SUFFIX,hero-sms.com,💻 开发工具',
     'DOMAIN-SUFFIX,greasyfork.org,💻 开发工具',
     // 即时通讯与字节跳动国内服务直连（置于 TikTok 前以防误走代理）
-    'RULE-SET,Telegram,✈️ Telegram,no-resolve',
+    'RULE-SET,Telegram,✈️ Telegram',
+    'RULE-SET,Telegram_IP,✈️ Telegram,no-resolve',
     'DOMAIN-SUFFIX,snssdk.com,DIRECT',
     'DOMAIN-SUFFIX,bytedapm.com,DIRECT',
     'DOMAIN-SUFFIX,bytedance.com,DIRECT',
     'DOMAIN-SUFFIX,bytedance.net,DIRECT',
     // 社交媒体、流媒体与 Google 搜索
-    'RULE-SET,Twitter,📱 社交媒体,no-resolve',
-    'RULE-SET,Instagram,📱 社交媒体,no-resolve',
-    'RULE-SET,TikTok,📱 社交媒体,no-resolve',
-    'RULE-SET,YouTube,▶️ YouTube,no-resolve',
-    'RULE-SET,Netflix,🎬 Netflix,no-resolve',
-    'RULE-SET,Google,🔎 Google,no-resolve',
+    'RULE-SET,Twitter,📱 社交媒体',
+    'RULE-SET,Twitter_IP,📱 社交媒体,no-resolve',
+    'RULE-SET,Instagram,📱 社交媒体',
+    'DOMAIN-SUFFIX,instagr.am,📱 社交媒体',
+    'DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体',
+    'DOMAIN-SUFFIX,fbcdn.com,📱 社交媒体',
+    'DOMAIN-SUFFIX,threads.net,📱 社交媒体',
+    'DOMAIN-SUFFIX,threads.com,📱 社交媒体',
+    'DOMAIN-SUFFIX,facebook.com,📱 社交媒体',
+    'DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体',
+    'RULE-SET,TikTok,📱 社交媒体',
+    'RULE-SET,YouTube,▶️ YouTube',
+    'RULE-SET,Netflix,🎬 Netflix',
+    'RULE-SET,Netflix_IP,🎬 Netflix,no-resolve',
+    'RULE-SET,Google,🔎 Google',
+    'RULE-SET,Google_IP,🔎 Google,no-resolve',
     // NSFW 内容分流
     'RULE-SET,Adult,🔞 NSFW,no-resolve',
-    // Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持；Domain 规则集优先）
-    'RULE-SET,Apple_Domain,🍎 Apple',
-    'RULE-SET,Apple,🍎 Apple,no-resolve',
-    'RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
+    // Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持）
+    'RULE-SET,Apple,🍎 Apple',
+    'IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve',
+    'RULE-SET,Microsoft,🪟 Microsoft',
     // 中国大陆规则集、境内 IP 直连及最终兜底策略
-    'RULE-SET,China_Domain,DIRECT',
-    'RULE-SET,China,DIRECT,no-resolve',
+    'RULE-SET,China,DIRECT',
+    'RULE-SET,China_IP,DIRECT,no-resolve',
     'GEOIP,CN,DIRECT',
     'MATCH,🐟 漏网之鱼'
     // <<< END ROUTING POST-AI <<<

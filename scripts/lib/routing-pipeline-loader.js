@@ -7,6 +7,9 @@ const { HOST_PATTERN, isValidWildcardHost } = require('./domain-format-validator
 const { loadProxyGroups } = require('./proxy-groups-loader');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
+const SOURCE_NAME_PATTERN = /^[a-z0-9][a-z0-9@!_-]*$/i;
+const SHADOWROCKET_DIR_PATTERN = /^[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/i;
+const SELF_TEXT_FILE_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/i;
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -66,28 +69,38 @@ function validateInlineRule(rule, allowedPolicies, seenInlineRules) {
   }
 }
 
-function resolveProviderUrls(provider, blackmatrixBase, selfRawBase) {
-  if (provider.kind === 'blackmatrix-classical') {
-    const clashFileName = provider.clashFileName || provider.source;
+function resolveProviderUrls(provider, metaRulesBase, selfRawBase, shadowrocketRulesDir) {
+  if (provider.kind === 'metacubex-geosite') {
+    assert(typeof provider.source === 'string' && SOURCE_NAME_PATTERN.test(provider.source),
+      'invalid metacubex-geosite source in rules/routing-pipeline.json: ' + provider.source);
     return {
-      shadowrocketUrl: `${blackmatrixBase}/Shadowrocket/${provider.source}/${provider.source}.list`,
-      clashUrl: `${blackmatrixBase}/Clash/${provider.source}/${clashFileName}.yaml`,
-      clashPath: `./rule_providers/${clashFileName}.yaml`,
-      behavior: 'classical',
-      format: 'yaml'
+      upstreamListUrl: `${metaRulesBase}/geo/geosite/${provider.source}.list`,
+      shadowrocketFile: `${shadowrocketRulesDir}/geosite-${provider.source}.list`,
+      shadowrocketUrl: `${selfRawBase}/${shadowrocketRulesDir}/geosite-${provider.source}.list`,
+      clashUrl: `${metaRulesBase}/geo/geosite/${provider.source}.mrs`,
+      clashPath: `./rule_providers/geosite-${provider.source}.mrs`,
+      behavior: 'domain',
+      format: 'mrs'
     };
   }
-  if (provider.kind === 'blackmatrix-domain') {
+  if (provider.kind === 'metacubex-geoip') {
+    assert(typeof provider.source === 'string' && SOURCE_NAME_PATTERN.test(provider.source),
+      'invalid metacubex-geoip source in rules/routing-pipeline.json: ' + provider.source);
     return {
-      shadowrocketUrl: `${blackmatrixBase}/Shadowrocket/${provider.source}/${provider.source}_Domain.list`,
-      clashUrl: `${blackmatrixBase}/Clash/${provider.source}/${provider.source}_Domain.yaml`,
-      clashPath: `./rule_providers/${provider.source}_Domain.yaml`,
-      behavior: 'domain',
-      format: 'yaml'
+      upstreamListUrl: `${metaRulesBase}/geo/geoip/${provider.source}.list`,
+      shadowrocketFile: `${shadowrocketRulesDir}/geoip-${provider.source}.list`,
+      shadowrocketUrl: `${selfRawBase}/${shadowrocketRulesDir}/geoip-${provider.source}.list`,
+      clashUrl: `${metaRulesBase}/geo/geoip/${provider.source}.mrs`,
+      clashPath: `./rule_providers/geoip-${provider.source}.mrs`,
+      behavior: 'ipcidr',
+      format: 'mrs'
     };
   }
   if (provider.kind === 'self-text') {
+    assert(typeof provider.fileName === 'string' && SELF_TEXT_FILE_PATTERN.test(provider.fileName),
+      'invalid self-text fileName in rules/routing-pipeline.json: ' + provider.fileName);
     return {
+      shadowrocketFile: provider.fileName,
       shadowrocketUrl: `${selfRawBase}/${provider.fileName}`,
       clashUrl: `${selfRawBase}/${provider.fileName}`,
       clashPath: `./rule_providers/${provider.fileName}`,
@@ -126,12 +139,6 @@ function entryToClashRule(entry, providerMap) {
   throw new Error('unsupported entry kind: ' + entry.kind);
 }
 
-function extractInlinePolicy(rule) {
-  const parts = String(rule).split(',');
-  assert(parts.length >= 3, 'invalid inline rule in rules/routing-pipeline.json: ' + rule);
-  return parts[parts.length - 1] === 'no-resolve' ? parts[parts.length - 2] : parts[parts.length - 1];
-}
-
 function loadRoutingPipeline(options = {}) {
   const root = options.root || DEFAULT_ROOT;
   const sourcePath = options.sourcePath || path.join(root, 'rules', 'routing-pipeline.json');
@@ -143,10 +150,16 @@ function loadRoutingPipeline(options = {}) {
   }
 
   assert(data && typeof data === 'object', 'rules/routing-pipeline.json must be an object');
-  assert(typeof data.blackmatrixBase === 'string' && data.blackmatrixBase.startsWith('https://'),
-    'rules/routing-pipeline.json missing valid blackmatrixBase');
-  assert(typeof data.selfRawBase === 'string' && data.selfRawBase.startsWith('https://'),
+  assert(typeof data.metaRulesBase === 'string' && data.metaRulesBase.startsWith('https://') && !data.metaRulesBase.endsWith('/'),
+    'rules/routing-pipeline.json missing valid metaRulesBase');
+  assert(typeof data.selfRawBase === 'string' && data.selfRawBase.startsWith('https://') && !data.selfRawBase.endsWith('/'),
     'rules/routing-pipeline.json missing valid selfRawBase');
+  assert(
+    typeof data.shadowrocketRulesDir === 'string' &&
+    SHADOWROCKET_DIR_PATTERN.test(data.shadowrocketRulesDir) &&
+    !data.shadowrocketRulesDir.split('/').some(seg => seg === '.' || seg === '..'),
+    'rules/routing-pipeline.json missing valid shadowrocketRulesDir'
+  );
   assert(Array.isArray(data.providers) && data.providers.length > 0,
     'rules/routing-pipeline.json must contain a non-empty providers array');
   assert(Array.isArray(data.preAi) && data.preAi.length > 0,
@@ -160,13 +173,21 @@ function loadRoutingPipeline(options = {}) {
 
   const allowedPolicies = loadProxyGroups({ root }).allowedPolicies;
   const providerMap = new Map();
+  const seenClashPaths = new Set();
+  const seenShadowrocketFiles = new Set();
   const usedProviders = new Set();
   const seenInlineRules = new Set();
   const resolvedProviders = data.providers.map(provider => {
     assert(provider && typeof provider.id === 'string' && provider.id.trim(), 'provider missing id');
     assert(!providerMap.has(provider.id), 'duplicate provider id in rules/routing-pipeline.json: ' + provider.id);
     if (provider.comment !== undefined) assertSingleLineText(provider.comment, 'provider[' + provider.id + '].comment');
-    const urls = resolveProviderUrls(provider, data.blackmatrixBase, data.selfRawBase);
+    const urls = resolveProviderUrls(provider, data.metaRulesBase, data.selfRawBase, data.shadowrocketRulesDir);
+    const clashPathKey = urls.clashPath.toLowerCase();
+    assert(!seenClashPaths.has(clashPathKey), 'duplicate Clash rule-provider path in rules/routing-pipeline.json: ' + urls.clashPath);
+    seenClashPaths.add(clashPathKey);
+    const shadowrocketFileKey = urls.shadowrocketFile.toLowerCase();
+    assert(!seenShadowrocketFiles.has(shadowrocketFileKey), 'duplicate Shadowrocket rule file in rules/routing-pipeline.json: ' + urls.shadowrocketFile);
+    seenShadowrocketFiles.add(shadowrocketFileKey);
     const resolved = { ...provider, ...urls };
     providerMap.set(provider.id, resolved);
     return resolved;
@@ -182,11 +203,17 @@ function loadRoutingPipeline(options = {}) {
         assert(provider, 'routing-pipeline.json references unknown provider: ' + entry.provider);
         assert(allowedPolicies.has(entry.policy), 'routing-pipeline.json references unknown policy: ' + entry.policy);
         if (entry.kind === 'domain-set') {
-          assert(provider.kind === 'blackmatrix-domain',
-            'routing-pipeline.json domain-set entry must use blackmatrix-domain provider: ' + entry.provider);
+          assert(provider.kind === 'metacubex-geosite',
+            'routing-pipeline.json domain-set entry must use metacubex-geosite provider: ' + entry.provider);
+          assert(!entry.noResolve,
+            'routing-pipeline.json domain-set entry must not set noResolve: ' + entry.provider);
         } else {
-          assert(provider.kind === 'blackmatrix-classical' || provider.kind === 'self-text',
-            'routing-pipeline.json rule-set entry must use classical or self-text provider: ' + entry.provider);
+          assert(provider.kind === 'metacubex-geoip' || provider.kind === 'self-text',
+            'routing-pipeline.json rule-set entry must use geoip or self-text provider: ' + entry.provider);
+          if (provider.kind === 'metacubex-geoip') {
+            assert(entry.noResolve === true,
+              'routing-pipeline.json geoip rule-set entry must set noResolve: ' + entry.provider);
+          }
         }
         usedProviders.add(entry.provider);
       } else {
@@ -222,8 +249,9 @@ function loadRoutingPipeline(options = {}) {
 
   return {
     sourcePath,
-    blackmatrixBase: data.blackmatrixBase,
+    metaRulesBase: data.metaRulesBase,
     selfRawBase: data.selfRawBase,
+    shadowrocketRulesDir: data.shadowrocketRulesDir,
     providers: resolvedProviders,
     providerMap,
     preAi: data.preAi,
@@ -290,7 +318,7 @@ function renderShadowrocketPostAi(pipeline) {
 }
 
 function renderClashProviderBase(pipeline) {
-  return `  const blackmatrix = ${jsSingleQuote(pipeline.blackmatrixBase)};`;
+  return `  const metaRules = ${jsSingleQuote(pipeline.metaRulesBase)};`;
 }
 
 function renderClashRuleProviders(pipeline) {
@@ -298,13 +326,10 @@ function renderClashRuleProviders(pipeline) {
   pipeline.providers.forEach((provider, index) => {
     const comma = index === pipeline.providers.length - 1 ? '' : ',';
     if (provider.comment) lines.push(`    // ${provider.comment}`);
-    if (provider.kind === 'blackmatrix-classical') {
-      const call = provider.clashFileName
-        ? `classicalProvider(${jsSingleQuote(provider.source)}, ${jsSingleQuote(provider.clashFileName)})`
-        : `classicalProvider(${jsSingleQuote(provider.source)})`;
-      lines.push(`    ${provider.id}: ${call}${comma}`);
-    } else if (provider.kind === 'blackmatrix-domain') {
-      lines.push(`    ${provider.id}: domainProvider(${jsSingleQuote(provider.source)})${comma}`);
+    if (provider.kind === 'metacubex-geosite') {
+      lines.push(`    ${provider.id}: geositeProvider(${jsSingleQuote(provider.source)})${comma}`);
+    } else if (provider.kind === 'metacubex-geoip') {
+      lines.push(`    ${provider.id}: geoipProvider(${jsSingleQuote(provider.source)})${comma}`);
     } else if (provider.kind === 'self-text') {
       lines.push(`    ${provider.id}: {`);
       lines.push(`      type: 'http', behavior: 'classical', format: 'text',`);

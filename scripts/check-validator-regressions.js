@@ -159,6 +159,7 @@ async function runSuite(eol, semaphore) {
         check(ws, 'sync-ai-rules.js', ['--check'], 0),
         check(ws, 'sync-proxy-groups.js', ['--check'], 0),
         check(ws, 'sync-routing-pipeline.js', ['--check'], 0),
+        check(ws, 'sync-shadowrocket-rules.js', ['--validate-local'], 0),
         check(ws, 'sync-version.js', ['--check'], 0),
         check(ws, 'test-unit.js', [], 0),
         check(ws, 'check-shadowrocket-routing.js', [], 0),
@@ -168,6 +169,7 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-routing-hardening.js', [], 0),
         check(ws, 'check-youtube-module.js', [], 0),
         check(ws, 'check-external-dependencies.test.js', [], 0),
+        check(ws, 'sync-shadowrocket-rules.test.js', [], 0),
         check(ws, 'check-version.js', [], 0),
         ...jsFiles.map(async file => {
           const result = await spawnAsync(semaphore, process.execPath, ['--check', ws.at(file)], { timeout: 10000 });
@@ -202,6 +204,8 @@ async function runSuite(eol, semaphore) {
         'scripts/sync-ai-rules.js',
         'scripts/sync-proxy-groups.js',
         'scripts/sync-routing-pipeline.js',
+        'scripts/sync-shadowrocket-rules.js',
+        'scripts/sync-shadowrocket-rules.test.js',
         'scripts/test-unit.js',
         'scripts/check-routing-hardening.js',
         'scripts/check-external-dependencies.test.js',
@@ -230,24 +234,28 @@ async function runSuite(eol, semaphore) {
       ws.write('Shadowrocket_Routing.conf', routing);
       ws.write('Clash_Verge_Rev_Script.js', clash);
 
-      // Routing pipeline SSOT must detect drift (including blackmatrixBase), invalid entries, and recover.
+      // Routing pipeline SSOT must detect drift (including metaRulesBase), invalid entries, and recover.
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, 'greasyfork.org', 'greasyfork-alt.org'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'routing pipeline out of sync');
       await check(ws, 'sync-routing-pipeline.js', [], 0);
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 0);
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
-        'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule',
-        'https://mirror.example.invalid/blackmatrix7/rule'));
+        'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta',
+        'https://mirror.example.invalid/meta-rules-dat'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'Clash_Verge_Rev_Script.js rule-provider base');
       await check(ws, 'sync-routing-pipeline.js', [], 0);
-      assert(ws.read('Clash_Verge_Rev_Script.js').includes("const blackmatrix = 'https://mirror.example.invalid/blackmatrix7/rule';"),
-        `${label}: blackmatrixBase sync did not update Clash_Verge_Rev_Script.js`);
+      assert(ws.read('Clash_Verge_Rev_Script.js').includes("const metaRules = 'https://mirror.example.invalid/meta-rules-dat';"),
+        `${label}: metaRulesBase sync did not update Clash_Verge_Rev_Script.js`);
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, 'greasyfork.org', 'https://greasyfork.org'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'invalid inline domain rule');
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
-        '{ "kind": "domain-set", "provider": "Apple_Domain", "policy": "🍎 Apple" }',
-        '{ "kind": "rule-set", "provider": "Apple_Domain", "policy": "🍎 Apple" }'));
-      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'must use classical or self-text provider');
+        '{ "kind": "domain-set", "provider": "Apple", "policy": "🍎 Apple" }',
+        '{ "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple" }'));
+      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'must use geoip or self-text provider');
+      ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
+        '{ "kind": "rule-set", "provider": "Lan_IP", "policy": "DIRECT", "noResolve": true }',
+        '{ "kind": "rule-set", "provider": "Lan_IP", "policy": "DIRECT" }'));
+      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'geoip rule-set entry must set noResolve');
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
         '{ "kind": "rule-set", "provider": "Adult", "policy": "🔞 NSFW", "noResolve": true }',
         '{ "kind": "inline", "rule": "DOMAIN-SUFFIX,adult-placeholder.example,🔞 NSFW" }'));
@@ -339,7 +347,7 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-routing-hardening.js', [], 1, 'personal AI relay rule');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '[Proxy Group]\n', '[Proxy Group]\n📺 Apple TV = select,🚀 默认代理,select=0\n'));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket removed Apple TV group must stay absent');
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple\n', 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/AppleTV/AppleTV.list,🍎 Apple\nRULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Apple/Apple.list,🍎 Apple\n'));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\n', 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/AppleTV.list,🍎 Apple\nDOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\n'));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket removed AppleTV routing must stay absent');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,exa.ai,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Exa/Tavily/Jina AI search rule');
@@ -351,6 +359,10 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-routing-hardening.js', [], 1, 'Canva dedicated-domain rules');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'GitHub Copilot rules');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI\n', ''));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'GitHub Copilot rules');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,cursor.com,🤖 AI\n', ''));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'other-ai');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Adult.list,🔞 NSFW\n', ''));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'Adult.list routing rule missing'),
@@ -360,12 +372,12 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-shadowrocket-routing.js', [], 1, 'fallback group must include DIRECT');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-WILDCARD,*,🐟 漏网之鱼\n', ''));
       await check(ws, 'check-shadowrocket-routing.js', [], 1, 'explicit terminal rules');
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\n', ''));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-tiktok.list,📱 社交媒体\n', ''));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/Netflix/Netflix.list,🎬 Netflix\n', ''));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-netflix.list,🎬 Netflix\n', ''));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
@@ -380,14 +392,24 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,bytedance.com,DIRECT\n', '').replace('RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\n', 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\nDOMAIN-SUFFIX,bytedance.com,DIRECT\n'));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,bytedance.com,DIRECT\n', '').replace('DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-tiktok.list,📱 社交媒体\n', 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-tiktok.list,📱 社交媒体\nDOMAIN-SUFFIX,bytedance.com,DIRECT\n'));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'rule order regression'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,snssdk.com,DIRECT\n', '').replace('RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\n', 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\nDOMAIN-SUFFIX,snssdk.com,DIRECT\n'));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,snssdk.com,DIRECT\n', '').replace('DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-tiktok.list,📱 社交媒体\n', 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-tiktok.list,📱 社交媒体\nDOMAIN-SUFFIX,snssdk.com,DIRECT\n'));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'rule order regression'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体\n', ''));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,facebook.com,📱 社交媒体\n', ''));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '📱 社交媒体 = select,🇸🇬 新加坡,🇭🇰 香港,', '📱 社交媒体 = select,🚀 默认代理,🇭🇰 香港,'));
@@ -406,6 +428,17 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-routing-hardening.js', [], 0)
       ]);
       ws.write('Shadowrocket_Routing.conf', routing);
+
+      // Converted Shadowrocket rule files negative checks
+      const geositeNetflix = ws.read('rules/shadowrocket/geosite-netflix.list');
+      ws.write('rules/shadowrocket/geosite-netflix.list', geositeNetflix + '+.netflix.com\n');
+      await check(ws, 'sync-shadowrocket-rules.js', ['--validate-local'], 1, 'DOMAIN-SET');
+      ws.write('rules/shadowrocket/geosite-netflix.list', geositeNetflix);
+
+      const geoipNetflix = ws.read('rules/shadowrocket/geoip-netflix.list');
+      ws.write('rules/shadowrocket/geoip-netflix.list', geoipNetflix + 'IP-CIDR,198.51.100.0/24\n');
+      await check(ws, 'sync-shadowrocket-rules.js', ['--validate-local'], 1, 'no-resolve');
+      ws.write('rules/shadowrocket/geoip-netflix.list', geoipNetflix);
 
       // Adult.list negative checks
       ws.write('Adult.list', adult + 'DOMAIN-SUFFIX,jable.tv\n');
@@ -451,7 +484,7 @@ async function runSuite(eol, semaphore) {
   async function runClashMutations() {
     const ws = createWorkspace(fixtures, contentsByFile, eol);
     try {
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: classicalProvider('China'),", "    OpenAI_Voice: { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list', path: './rule_providers/OpenAI_Voice.list', interval: 86400, proxy: '🚀 默认代理' },\n    China: classicalProvider('China'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: geositeProvider('cn'),", "    OpenAI_Voice: { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list', path: './rule_providers/OpenAI_Voice.list', interval: 86400, proxy: '🚀 默认代理' },\n    China: geositeProvider('cn'),"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'removed OpenAI_Voice provider must be absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'DOMAIN-SUFFIX,grok.me,🤖 AI',\n", ''));
       await check(ws, 'sync-ai-rules.js', ['--check'], 1, 'Clash_Verge_Rev_Script.js');
@@ -475,36 +508,36 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-dual-client.js', [], 1, 'AI manual rules drift between clients');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, '    allNodesGroup,\n', "    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理'] },\n    allNodesGroup,\n"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed Apple TV group must stay absent');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    Apple: classicalProvider('Apple'),\n", "    AppleTV: classicalProvider('AppleTV'),\n    Apple: classicalProvider('Apple'),\n"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    Apple: geositeProvider('apple'),\n", "    AppleTV: geositeProvider('appletv'),\n    Apple: geositeProvider('apple'),\n"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed AppleTV routing must stay absent');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Apple,🍎 Apple,no-resolve',", "    'RULE-SET,AppleTV,🍎 Apple,no-resolve',\n    'RULE-SET,Apple,🍎 Apple,no-resolve',"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Apple,🍎 Apple',", "    'RULE-SET,AppleTV,🍎 Apple',\n    'RULE-SET,Apple,🍎 Apple',"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed AppleTV routing must stay absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'DOMAIN-SUFFIX,canva.com,🤖 AI'", "'DOMAIN-SUFFIX,canva.com,DIRECT'"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Canva dedicated-domain rules');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Adult,🔞 NSFW,no-resolve',\n", ''));
       await check(ws, 'check-dual-client.js', [], 1, 'Clash Adult rule missing');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, 'url: `${blackmatrix}/Clash/${name}/${name}_Domain.yaml`', 'url: `${blackmatrix}/Clash/${name}/${name}_Domain.txt`'));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, 'url: `${metaRules}/geo/geosite/${name}.mrs`', 'url: `${metaRules}/geo/geosite/${name}.txt`'));
       await Promise.all([
-        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Apple domain rule-provider source'),
-        check(ws, 'check-dual-client.js', [], 1, 'Clash Apple_Domain provider source drift')
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Lan geosite URL'),
+        check(ws, 'check-dual-client.js', [], 1, 'Clash Lan provider source drift')
       ]);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Apple,🍎 Apple,no-resolve',", "    'RULE-SET,Apple,🍎 Apple',"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Telegram_IP,✈️ Telegram,no-resolve',", "    'RULE-SET,Telegram_IP,✈️ Telegram',"));
       await Promise.all([
-        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Clash classical RULE-SET must use no-resolve'),
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Clash geoip/classical RULE-SET must use no-resolve'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash non-AI rule sequence drift')
       ]);
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'GEOIP,CN,DIRECT',", "    'GEOIP,CN,DIRECT,no-resolve',"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Clash GEOIP rule must not use no-resolve');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: classicalProvider('China'),", "    Advertising: classicalProvider('Advertising'),\n    China: classicalProvider('China'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: geositeProvider('cn'),", "    Advertising: geositeProvider('category-ads-all'),\n    China: geositeProvider('cn'),"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'legacy Advertising providers must be absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'DOMAIN-SUFFIX,anthropic.com,🤖 AI',", ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Claude rules');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "Netflix: classicalProvider('Netflix', 'Netflix_Classical'),", "Netflix: classicalProvider('Netflix'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "Netflix: geositeProvider('netflix'),", "Netflix: geoipProvider('netflix'),"));
       await Promise.all([
-        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix provider source'),
-        check(ws, 'check-dual-client.js', [], 1, 'Clash Netflix provider source drift')
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix provider behavior'),
+        check(ws, 'check-dual-client.js', [], 1, 'Clash Netflix provider behavior drift')
       ]);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Netflix,🎬 Netflix,no-resolve',", "    'RULE-SET,Netflix,🎬 Netflix',"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Netflix,🎬 Netflix',", "    'RULE-SET,Netflix,🎬 Netflix,no-resolve',"));
       await Promise.all([
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix routing rule missing'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash non-AI rule sequence drift')
@@ -575,6 +608,14 @@ async function runSuite(eol, semaphore) {
       const syntheticJwt = 'eyJhbGciOiJIUzI1NiJ9.' + 'eyJzdWIiOiJ0ZXN0In0.' + 'ABCDEFGHIJ1234567890';
       fs.writeFileSync(candidate, syntheticJwt + '\n');
       await check(ws, 'check-sensitive-data.js', [], 1, 'JWT token');
+      const syntheticUuid = '11111111-' + '2222-4333-' + '8444-555555555555';
+      fs.writeFileSync(candidate, syntheticUuid + '\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'UUID credential');
+      // Bare UUID in generated geosite list must still be flagged (only pure domain lines are exempted).
+      const geositeNetflix = ws.read('rules/shadowrocket/geosite-netflix.list');
+      ws.write('rules/shadowrocket/geosite-netflix.list', geositeNetflix + syntheticUuid + '\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'UUID credential');
+      ws.write('rules/shadowrocket/geosite-netflix.list', geositeNetflix);
       // Empty CA field must not skip scanning tokens on the same line (M7).
       fs.writeFileSync(candidate, 'ca-passphrase = "" # ' + syntheticToken + '\n');
       await check(ws, 'check-sensitive-data.js', [], 1, 'GitHub token');

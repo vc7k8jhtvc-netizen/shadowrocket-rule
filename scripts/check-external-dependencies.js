@@ -7,20 +7,21 @@ const path = require('path');
 const vm = require('vm');
 const Logger = require('./lib/logger');
 const { loadClashScript, testNode } = require('./lib/clash-sandbox');
-const { activeLines } = require('./lib/conf-parser');
+const { activeLines, extractSection } = require('./lib/conf-parser');
 const { loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
+const { validateShadowrocketDomainSetText, validateShadowrocketGeoipText } = require('./sync-shadowrocket-rules');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const YOUTUBE_PREFIX = 'https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/';
+const MONITORED_REPOSITORIES = Object.freeze(['MetaCubeX/meta-rules-dat', 'Maasea/sgmodule']);
+const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
 const RETRY_COUNT = 3;
 const REQUEST_TIMEOUT_MS = 30000;
 const DEFAULT_CONCURRENCY = 5;
 const MIN_BYTES = 16;
+const MIN_MRS_BYTES = 32;
 const MIN_YOUTUBE_BYTES = 512;
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-}
+const USER_AGENT = 'shadowrocket-rule-dependency-check';
 
 function ensureTrailingSlash(value) {
   return value.endsWith('/') ? value : value + '/';
@@ -38,8 +39,11 @@ function extractDependencies(root, modulePath, pipeline = loadRoutingPipeline({ 
   const routingPath = path.join(root, 'Shadowrocket_Routing.conf');
   const moduleSource = fs.readFileSync(modulePath, 'utf8');
   const routingSource = fs.readFileSync(routingPath, 'utf8');
-  const blackmatrixPrefix = ensureTrailingSlash(pipeline.blackmatrixBase);
+  assert(!routingSource.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 URL still referenced in Shadowrocket_Routing.conf');
+
   const selfPrefix = ensureTrailingSlash(pipeline.selfRawBase);
+  const geoipUrlPrefix = `${selfPrefix}${pipeline.shadowrocketRulesDir}/geoip-`;
+  const geositeUrlPrefix = `${selfPrefix}${pipeline.shadowrocketRulesDir}/geosite-`;
 
   const youtubeUrls = unique([...moduleSource.matchAll(/script-path=(https:\/\/raw\.githubusercontent\.com\/[^,\s]+)/g)].map(match => match[1]));
   assert(youtubeUrls.length > 0, 'no YouTube external script-path URLs found');
@@ -47,26 +51,50 @@ function extractDependencies(root, modulePath, pipeline = loadRoutingPipeline({ 
     assert(url.startsWith(YOUTUBE_PREFIX), 'unexpected YouTube script URL: ' + url);
   }
 
-  const blackmatrixPattern = new RegExp(escapeRegExp(blackmatrixPrefix) + '[^,\\s]+', 'g');
-  const shadowrocketUrls = unique([...routingSource.matchAll(blackmatrixPattern)].map(match => match[0]));
-  assert(shadowrocketUrls.length > 0, 'no Shadowrocket Blackmatrix rule URLs found');
+  const shadowrocketDomainUrls = [];
+  const shadowrocketGeoipUrls = [];
+  const selfUrls = [];
+  for (const line of activeLines(extractSection(routingSource, 'Rule'))) {
+    const parts = line.split(',');
+    const ruleType = parts[0];
+    const targetUrl = parts[1] || '';
+    if (!targetUrl.startsWith(selfPrefix)) continue;
+    if (ruleType === 'DOMAIN-SET') {
+      assert(targetUrl.startsWith(geositeUrlPrefix), 'unexpected Shadowrocket DOMAIN-SET URL: ' + targetUrl);
+      shadowrocketDomainUrls.push(targetUrl);
+    } else if (ruleType === 'RULE-SET') {
+      if (targetUrl.startsWith(geoipUrlPrefix)) shadowrocketGeoipUrls.push(targetUrl);
+      else selfUrls.push(targetUrl);
+    }
+  }
 
-  const selfPattern = new RegExp(escapeRegExp(selfPrefix) + '[^,\\s]+', 'g');
-  const selfUrls = unique([...routingSource.matchAll(selfPattern)].map(match => match[0]));
-  assert(selfUrls.length > 0, 'no self-hosted Shadowrocket rule URLs found');
+  const uniqueDomainUrls = unique(shadowrocketDomainUrls);
+  const uniqueGeoipUrls = unique(shadowrocketGeoipUrls);
+  const uniqueSelfUrls = unique(selfUrls);
+  assert(uniqueDomainUrls.length > 0, 'no self-hosted Shadowrocket DOMAIN-SET rule URLs found');
+  assert(uniqueGeoipUrls.length > 0, 'no self-hosted Shadowrocket geoip RULE-SET URLs found');
+  assert(uniqueSelfUrls.length > 0, 'no self-hosted Shadowrocket rule URLs found');
 
-  return { youtubeUrls, shadowrocketUrls, selfUrls, routingPath };
+  return {
+    youtubeUrls,
+    shadowrocketDomainUrls: uniqueDomainUrls,
+    shadowrocketGeoipUrls: uniqueGeoipUrls,
+    selfUrls: uniqueSelfUrls,
+    routingPath
+  };
 }
 
 function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root })) {
-  const blackmatrixPrefix = ensureTrailingSlash(pipeline.blackmatrixBase);
+  const metaRulesPrefix = ensureTrailingSlash(pipeline.metaRulesBase);
   const selfPrefix = ensureTrailingSlash(pipeline.selfRawBase);
-  const { main } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
+  const { source, main } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
+  assert(!source.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 URL still referenced in Clash_Verge_Rev_Script.js');
   const config = main({ proxies: [testNode('Hong Kong | HK-01')] });
   const specs = [];
   for (const provider of Object.values(config['rule-providers'] || {})) {
     if (typeof provider.url !== 'string') continue;
-    if (provider.url.startsWith(blackmatrixPrefix) || provider.url.startsWith(selfPrefix)) {
+    assert(!provider.url.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 provider URL in Clash config: ' + provider.url);
+    if (provider.url.startsWith(metaRulesPrefix) || provider.url.startsWith(selfPrefix)) {
       specs.push((provider.behavior || 'unknown') + ':' + (provider.format || 'yaml') + '\t' + provider.url);
     }
   }
@@ -74,15 +102,35 @@ function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root 
   return unique(specs);
 }
 
-function validateDependency(kind, url, text) {
+function validateDependency(kind, url, content) {
+  if (kind === 'clash:domain:mrs' || kind === 'clash:ipcidr:mrs') {
+    const buffer = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+    const preview = buffer.subarray(0, Math.min(buffer.length, 512)).toString('utf8');
+    assert(!/<!doctype html|<html\b|404: Not Found/i.test(preview), 'upstream dependency returned HTML/error content: ' + url);
+    assert(buffer.length >= MIN_MRS_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + buffer.length + ' bytes)');
+    assert(buffer.subarray(0, 4).equals(ZSTD_MAGIC), 'Clash .mrs provider is not a valid zstd-compressed MRS payload: ' + url);
+    return;
+  }
+
+  const text = Buffer.isBuffer(content) ? content.toString('utf8') : String(content);
   const bytes = Buffer.byteLength(text, 'utf8');
-  assert(bytes >= MIN_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
   assert(!/<!doctype html|<html\b|404: Not Found/i.test(text), 'upstream dependency returned HTML/error content: ' + url);
+  assert(bytes >= MIN_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
 
   if (kind === 'youtube') {
     assert(url.startsWith(YOUTUBE_PREFIX), 'unexpected YouTube script URL: ' + url);
     assert(bytes >= MIN_YOUTUBE_BYTES, 'upstream YouTube script is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
     new vm.Script(text, { filename: url });
+    return;
+  }
+
+  if (kind === 'shadowrocket-domain-set') {
+    validateShadowrocketDomainSetText(text, url);
+    return;
+  }
+
+  if (kind === 'shadowrocket-geoip') {
+    validateShadowrocketGeoipText(text, url);
     return;
   }
 
@@ -123,21 +171,32 @@ function validateDependency(kind, url, text) {
   throw new Error('unknown dependency kind: ' + kind);
 }
 
-async function fetchWithRetry(url, fetchImpl) {
+async function fetchWithRetry(url, fetchImpl, options = {}) {
+  const retryDelayMs = options.retryDelayMs === undefined ? 250 : options.retryDelayMs;
+  const binary = Boolean(options.binary);
+  const headers = { 'user-agent': USER_AGENT, ...(options.headers || {}) };
   let lastError;
   for (let attempt = 1; attempt <= RETRY_COUNT; attempt++) {
     try {
       const response = await fetchImpl(url, {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        headers: { 'user-agent': 'shadowrocket-rule-dependency-check' }
+        headers
       });
       if (!response || !response.ok) {
         throw new Error('HTTP ' + (response ? response.status : 'unknown'));
       }
+      if (binary) {
+        if (typeof response.arrayBuffer === 'function') {
+          return Buffer.from(await response.arrayBuffer());
+        }
+        return Buffer.from(await response.text(), 'utf8');
+      }
       return await response.text();
     } catch (error) {
       lastError = error;
-      if (attempt < RETRY_COUNT) await new Promise(resolve => setTimeout(resolve, attempt * 250));
+      if (attempt < RETRY_COUNT && retryDelayMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, attempt * retryDelayMs));
+      }
     }
   }
   throw new Error('download failed after ' + RETRY_COUNT + ' attempts: ' + url + ': ' + (lastError && lastError.message ? lastError.message : String(lastError)));
@@ -160,7 +219,54 @@ async function runWithConcurrency(items, limit, worker) {
   return results;
 }
 
-function writeStepSummary(summaryFile, records) {
+async function checkSingleRepository(repo, { fetchImpl, headers, logger, retryDelayMs }) {
+  const apiUrl = 'https://api.github.com/repos/' + repo;
+  logger.info('Checking upstream repository health: ' + repo);
+  try {
+    const raw = await fetchWithRetry(apiUrl, fetchImpl, { headers, retryDelayMs });
+    const data = JSON.parse(raw);
+    assert(data && typeof data === 'object' && typeof data.archived === 'boolean',
+      'GitHub repository response missing archived flag for ' + repo);
+    const disabled = Boolean(data.disabled);
+    const pushedAt = typeof data.pushed_at === 'string' ? data.pushed_at : '';
+    if (data.archived) {
+      return { repo, archived: true, disabled, pushedAt, ok: false, error: 'upstream repository is archived: ' + repo };
+    }
+    if (disabled) {
+      return { repo, archived: false, disabled: true, pushedAt, ok: false, error: 'upstream repository is disabled: ' + repo };
+    }
+    logger.success('OK: repository active (' + repo + (pushedAt ? ', pushed_at=' + pushedAt : '') + ')');
+    return { repo, archived: false, disabled: false, pushedAt, ok: true };
+  } catch (error) {
+    const message = error && error.message ? error.message : String(error);
+    return { repo, archived: null, disabled: null, pushedAt: '', ok: false, error: 'repository health check failed for ' + repo + ': ' + message };
+  }
+}
+
+function repoHeaders(githubToken) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  if (githubToken) headers.Authorization = 'Bearer ' + githubToken;
+  return headers;
+}
+
+async function checkMonitoredRepositories(options = {}) {
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const githubToken = options.githubToken === undefined ? (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '') : options.githubToken;
+  const repositories = options.repositories || MONITORED_REPOSITORIES;
+  const logger = options.logger || new Logger('[external-deps]');
+  const concurrency = options.concurrency || DEFAULT_CONCURRENCY;
+  const retryDelayMs = options.retryDelayMs;
+  const headers = repoHeaders(githubToken);
+
+  return runWithConcurrency(repositories, concurrency, repo =>
+    checkSingleRepository(repo, { fetchImpl, headers, logger, retryDelayMs })
+  );
+}
+
+function writeStepSummary(summaryFile, records, repoRecords = []) {
   if (!summaryFile) return;
   const lines = [
     '### External Dependency Check Summary',
@@ -174,6 +280,22 @@ function writeStepSummary(summaryFile, records) {
     lines.push(`| \`${record.kind}\` | ${record.url} | ${record.bytes ?? '-'} | ${shortHash} | ${status} |`);
   }
   lines.push('');
+  if (repoRecords.length > 0) {
+    lines.push(
+      '### Upstream Repository Health',
+      '',
+      '| Repository | Archived | Disabled | Pushed At | Status |',
+      '|---|---|---|---|---|'
+    );
+    for (const repo of repoRecords) {
+      const archived = repo.archived === null ? '-' : String(repo.archived);
+      const disabled = repo.disabled === null ? '-' : String(repo.disabled);
+      const pushedAt = repo.pushedAt || '-';
+      const status = repo.ok ? 'OK' : 'FAIL: ' + String(repo.error || '').replace(/\|/g, '\\|');
+      lines.push(`| ${repo.repo} | ${archived} | ${disabled} | ${pushedAt} | ${status} |`);
+    }
+    lines.push('');
+  }
   fs.appendFileSync(summaryFile, lines.join('\n'), 'utf8');
 }
 
@@ -183,7 +305,10 @@ async function checkExternalDependencies(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const logger = options.logger || new Logger('[external-deps]');
   const concurrency = options.concurrency || DEFAULT_CONCURRENCY;
+  const retryDelayMs = options.retryDelayMs;
   const summaryFile = options.summaryFile !== undefined ? options.summaryFile : process.env.GITHUB_STEP_SUMMARY;
+  const githubToken = options.githubToken !== undefined ? options.githubToken : (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '');
+  const repositories = options.repositories !== undefined ? options.repositories : MONITORED_REPOSITORIES;
   assert(typeof fetchImpl === 'function', 'Node.js fetch is unavailable');
 
   for (const required of [modulePath, path.join(root, 'Shadowrocket_Routing.conf'), path.join(root, 'Clash_Verge_Rev_Script.js'), path.join(root, 'rules', 'routing-pipeline.json')]) {
@@ -191,11 +316,12 @@ async function checkExternalDependencies(options = {}) {
   }
 
   const pipeline = loadRoutingPipeline({ root });
-  const { youtubeUrls, shadowrocketUrls, selfUrls } = extractDependencies(root, modulePath, pipeline);
+  const { youtubeUrls, shadowrocketDomainUrls, shadowrocketGeoipUrls, selfUrls } = extractDependencies(root, modulePath, pipeline);
   const clashSpecs = generatedClashDependencies(root, pipeline);
   const rawJobs = [
     ...youtubeUrls.map(url => ({ kind: 'youtube', url })),
-    ...shadowrocketUrls.map(url => ({ kind: 'shadowrocket', url })),
+    ...shadowrocketDomainUrls.map(url => ({ kind: 'shadowrocket-domain-set', url })),
+    ...shadowrocketGeoipUrls.map(url => ({ kind: 'shadowrocket-geoip', url })),
     ...selfUrls.map(url => ({ kind: 'self-list', url })),
     ...clashSpecs.map(spec => {
       const tab = spec.indexOf('\t');
@@ -211,18 +337,29 @@ async function checkExternalDependencies(options = {}) {
     if (!entry.kinds.includes(job.kind)) entry.kinds.push(job.kind);
   }
   const uniqueJobs = [...jobsByUrl.values()];
+  const headers = repoHeaders(githubToken);
 
-  const records = (await runWithConcurrency(uniqueJobs, concurrency, async job => {
+  const combinedTasks = [
+    ...uniqueJobs.map(job => ({ type: 'url', job })),
+    ...repositories.map(repo => ({ type: 'repo', repo }))
+  ];
+
+  const taskResults = await runWithConcurrency(combinedTasks, concurrency, async task => {
+    if (task.type === 'repo') {
+      return { type: 'repo', result: await checkSingleRepository(task.repo, { fetchImpl, headers, logger, retryDelayMs }) };
+    }
+    const job = task.job;
     const kindLabel = job.kinds.join('+');
+    const binary = job.kinds.some(kind => kind.endsWith(':mrs'));
     logger.info('Checking [' + kindLabel + '] ' + job.url);
     try {
-      const text = await fetchWithRetry(job.url, fetchImpl);
-      const bytes = Buffer.byteLength(text, 'utf8');
-      const sha256 = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+      const content = await fetchWithRetry(job.url, fetchImpl, { binary, retryDelayMs });
+      const bytes = Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content, 'utf8');
+      const sha256 = crypto.createHash('sha256').update(content).digest('hex');
       const perKindRecords = [];
       for (const kind of job.kinds) {
         try {
-          validateDependency(kind, job.url, text);
+          validateDependency(kind, job.url, content);
           perKindRecords.push({ kind, url: job.url, bytes, sha256, ok: true });
         } catch (error) {
           perKindRecords.push({ kind, url: job.url, ok: false, error: 'validation failed for ' + job.url + ': ' + error.message });
@@ -231,15 +368,18 @@ async function checkExternalDependencies(options = {}) {
       if (perKindRecords.every(item => item.ok)) {
         logger.success('OK: bytes=' + bytes + ' sha256=' + sha256 + ' (' + job.url + ')');
       }
-      return perKindRecords;
+      return { type: 'url', results: perKindRecords };
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
-      return job.kinds.map(kind => ({ kind, url: job.url, ok: false, error: message }));
+      return { type: 'url', results: job.kinds.map(kind => ({ kind, url: job.url, ok: false, error: message })) };
     }
-  })).flat();
+  });
 
-  writeStepSummary(summaryFile, records);
-  const failed = records.filter(record => !record.ok);
+  const records = taskResults.filter(item => item.type === 'url').flatMap(item => item.results);
+  const repoRecords = taskResults.filter(item => item.type === 'repo').map(item => item.result);
+
+  writeStepSummary(summaryFile, records, repoRecords);
+  const failed = [...records.filter(record => !record.ok), ...repoRecords.filter(repo => !repo.ok)];
   if (failed.length) {
     for (const item of failed) logger.error(item.error);
     const uniqueErrors = [...new Set(failed.map(item => item.error))];
@@ -248,7 +388,7 @@ async function checkExternalDependencies(options = {}) {
       : `${uniqueErrors.length} external dependency checks failed:\n- ${uniqueErrors.join('\n- ')}`);
   }
 
-  logger.success('Maasea, Blackmatrix and self-hosted live dependencies are reachable and structurally valid (' + uniqueJobs.length + ' unique URLs, ' + records.length + ' checks)');
+  logger.success('Maasea, MetaCubeX and self-hosted live dependencies are reachable and structurally valid (' + uniqueJobs.length + ' unique URLs, ' + records.length + ' checks, ' + repoRecords.length + ' repos)');
   return uniqueJobs.length;
 }
 
@@ -274,4 +414,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { DEFAULT_ROOT, checkExternalDependencies, extractDependencies, runWithConcurrency, validateDependency };
+module.exports = {
+  DEFAULT_ROOT,
+  MONITORED_REPOSITORIES,
+  ZSTD_MAGIC,
+  checkExternalDependencies,
+  checkMonitoredRepositories,
+  extractDependencies,
+  runWithConcurrency,
+  validateDependency
+};

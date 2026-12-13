@@ -1,23 +1,28 @@
 {
-  "$comment": "非 AI 分流管线与上游规则集单一数据源；修改后运行 `node scripts/sync-routing-pipeline.js` 同步至 Shadowrocket_Routing.conf 与 Clash_Verge_Rev_Script.js。",
-  "blackmatrixBase": "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule",
+  "$comment": "非 AI 分流管线与上游规则集单一数据源；修改后运行 `node scripts/sync-routing-pipeline.js`（新增/变更规则集时需同步运行 `node scripts/sync-shadowrocket-rules.js`）",
+  "metaRulesBase": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta",
   "selfRawBase": "https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main",
+  "shadowrocketRulesDir": "rules/shadowrocket",
   "providers": [
-    { "id": "Lan", "kind": "blackmatrix-classical", "source": "Lan" },
-    { "id": "Apple", "kind": "blackmatrix-classical", "source": "Apple", "comment": "Apple 与 China 均同时挂载 classical + domain 两套规则集，与小火箭保持一致" },
-    { "id": "Apple_Domain", "kind": "blackmatrix-domain", "source": "Apple" },
-    { "id": "Microsoft", "kind": "blackmatrix-classical", "source": "Microsoft" },
-    { "id": "GitHub", "kind": "blackmatrix-classical", "source": "GitHub" },
-    { "id": "Telegram", "kind": "blackmatrix-classical", "source": "Telegram" },
-    { "id": "Twitter", "kind": "blackmatrix-classical", "source": "Twitter" },
-    { "id": "Instagram", "kind": "blackmatrix-classical", "source": "Instagram" },
-    { "id": "TikTok", "kind": "blackmatrix-classical", "source": "TikTok" },
-    { "id": "YouTube", "kind": "blackmatrix-classical", "source": "YouTube" },
-    { "id": "Netflix", "kind": "blackmatrix-classical", "source": "Netflix", "clashFileName": "Netflix_Classical", "comment": "上游 Clash/Netflix/Netflix.yaml 不含 IP 段；改用 Netflix_Classical.yaml 与小火箭 Netflix.list 保持一致" },
-    { "id": "Google", "kind": "blackmatrix-classical", "source": "Google" },
+    { "id": "Lan", "kind": "metacubex-geosite", "source": "private", "comment": "局域网域名与保留地址（MetaCubeX geosite/private + geoip/private）" },
+    { "id": "Lan_IP", "kind": "metacubex-geoip", "source": "private" },
+    { "id": "GitHub", "kind": "metacubex-geosite", "source": "github" },
+    { "id": "Telegram", "kind": "metacubex-geosite", "source": "telegram" },
+    { "id": "Telegram_IP", "kind": "metacubex-geoip", "source": "telegram" },
+    { "id": "Twitter", "kind": "metacubex-geosite", "source": "twitter" },
+    { "id": "Twitter_IP", "kind": "metacubex-geoip", "source": "twitter" },
+    { "id": "Instagram", "kind": "metacubex-geosite", "source": "instagram" },
+    { "id": "TikTok", "kind": "metacubex-geosite", "source": "tiktok" },
+    { "id": "YouTube", "kind": "metacubex-geosite", "source": "youtube" },
+    { "id": "Netflix", "kind": "metacubex-geosite", "source": "netflix", "comment": "Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）" },
+    { "id": "Netflix_IP", "kind": "metacubex-geoip", "source": "netflix" },
+    { "id": "Google", "kind": "metacubex-geosite", "source": "google" },
+    { "id": "Google_IP", "kind": "metacubex-geoip", "source": "google" },
     { "id": "Adult", "kind": "self-text", "fileName": "Adult.list", "comment": "本仓库自维护的 NSFW 文本格式规则列表" },
-    { "id": "China", "kind": "blackmatrix-classical", "source": "China" },
-    { "id": "China_Domain", "kind": "blackmatrix-domain", "source": "China" }
+    { "id": "Apple", "kind": "metacubex-geosite", "source": "apple" },
+    { "id": "Microsoft", "kind": "metacubex-geosite", "source": "microsoft" },
+    { "id": "China", "kind": "metacubex-geosite", "source": "cn", "comment": "中国大陆域名与 IP 段（MetaCubeX geosite/cn + geoip/cn）" },
+    { "id": "China_IP", "kind": "metacubex-geoip", "source": "cn" }
   ],
   "preAi": [
     {
@@ -25,7 +30,8 @@
       "shadowrocketHeading": "局域网",
       "clashComment": "局域网及高优先级直连",
       "entries": [
-        { "kind": "rule-set", "provider": "Lan", "policy": "DIRECT", "noResolve": true }
+        { "kind": "domain-set", "provider": "Lan", "policy": "DIRECT" },
+        { "kind": "rule-set", "provider": "Lan_IP", "policy": "DIRECT", "noResolve": true }
       ]
     },
     {
@@ -49,7 +55,7 @@
           "shadowrocketComment": "开发工具与常用资料（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等）",
           "clashComment": "开发工具与技术资料站点",
           "entries": [
-            { "kind": "rule-set", "provider": "GitHub", "policy": "💻 开发工具", "noResolve": true },
+            { "kind": "domain-set", "provider": "GitHub", "policy": "💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.io,💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.com,💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,dhi.io,💻 开发工具" },
@@ -75,7 +81,8 @@
           "shadowrocketComment": "Telegram",
           "clashComment": "即时通讯与字节跳动国内服务直连（置于 TikTok 前以防误走代理）",
           "entries": [
-            { "kind": "rule-set", "provider": "Telegram", "policy": "✈️ Telegram", "noResolve": true }
+            { "kind": "domain-set", "provider": "Telegram", "policy": "✈️ Telegram" },
+            { "kind": "rule-set", "provider": "Telegram_IP", "policy": "✈️ Telegram", "noResolve": true }
           ]
         },
         {
@@ -88,12 +95,20 @@
           ]
         },
         {
-          "shadowrocketComment": "社交媒体（X / Instagram / TikTok）",
+          "shadowrocketComment": "社交媒体（X / Instagram / Threads / Facebook / TikTok）",
           "clashComment": "社交媒体、流媒体与 Google 搜索",
           "entries": [
-            { "kind": "rule-set", "provider": "Twitter", "policy": "📱 社交媒体", "noResolve": true },
-            { "kind": "rule-set", "provider": "Instagram", "policy": "📱 社交媒体", "noResolve": true },
-            { "kind": "rule-set", "provider": "TikTok", "policy": "📱 社交媒体", "noResolve": true }
+            { "kind": "domain-set", "provider": "Twitter", "policy": "📱 社交媒体" },
+            { "kind": "rule-set", "provider": "Twitter_IP", "policy": "📱 社交媒体", "noResolve": true },
+            { "kind": "domain-set", "provider": "Instagram", "policy": "📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,instagr.am,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,fbcdn.com,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,threads.net,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,threads.com,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,facebook.com,📱 社交媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体" },
+            { "kind": "domain-set", "provider": "TikTok", "policy": "📱 社交媒体" }
           ]
         }
       ]
@@ -105,19 +120,21 @@
         {
           "shadowrocketComment": "YouTube",
           "entries": [
-            { "kind": "rule-set", "provider": "YouTube", "policy": "▶️ YouTube", "noResolve": true }
+            { "kind": "domain-set", "provider": "YouTube", "policy": "▶️ YouTube" }
           ]
         },
         {
           "shadowrocketComment": "Netflix",
           "entries": [
-            { "kind": "rule-set", "provider": "Netflix", "policy": "🎬 Netflix", "noResolve": true }
+            { "kind": "domain-set", "provider": "Netflix", "policy": "🎬 Netflix" },
+            { "kind": "rule-set", "provider": "Netflix_IP", "policy": "🎬 Netflix", "noResolve": true }
           ]
         },
         {
           "shadowrocketComment": "Google 非 AI 服务",
           "entries": [
-            { "kind": "rule-set", "provider": "Google", "policy": "🔎 Google", "noResolve": true }
+            { "kind": "domain-set", "provider": "Google", "policy": "🔎 Google" },
+            { "kind": "rule-set", "provider": "Google_IP", "policy": "🔎 Google", "noResolve": true }
           ]
         }
       ]
@@ -141,16 +158,16 @@
       "groups": [
         {
           "shadowrocketComment": "Apple",
-          "clashComment": "Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持；Domain 规则集优先）",
+          "clashComment": "Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持）",
           "entries": [
-            { "kind": "domain-set", "provider": "Apple_Domain", "policy": "🍎 Apple" },
-            { "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple", "noResolve": true }
+            { "kind": "domain-set", "provider": "Apple", "policy": "🍎 Apple" },
+            { "kind": "inline", "rule": "IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve" }
           ]
         },
         {
           "shadowrocketComment": "Microsoft",
           "entries": [
-            { "kind": "rule-set", "provider": "Microsoft", "policy": "🪟 Microsoft", "noResolve": true }
+            { "kind": "domain-set", "provider": "Microsoft", "policy": "🪟 Microsoft" }
           ]
         }
       ]
@@ -162,8 +179,8 @@
         {
           "clashComment": "中国大陆规则集、境内 IP 直连及最终兜底策略",
           "entries": [
-            { "kind": "domain-set", "provider": "China_Domain", "policy": "DIRECT" },
-            { "kind": "rule-set", "provider": "China", "policy": "DIRECT", "noResolve": true },
+            { "kind": "domain-set", "provider": "China", "policy": "DIRECT" },
+            { "kind": "rule-set", "provider": "China_IP", "policy": "DIRECT", "noResolve": true },
             { "kind": "inline", "rule": "GEOIP,CN,DIRECT" }
           ]
         }

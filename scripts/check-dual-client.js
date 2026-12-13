@@ -50,6 +50,9 @@ for (const name of parityGroups) {
 assert(!clash['rule-providers'].Custom, 'removed Clash Custom rule-provider must be absent');
 assert(!clash['rule-providers'].Global, 'old Clash Global rule-provider must be absent');
 assert(!clash['rule-providers'].OpenAI_Voice, 'Clash removed OpenAI_Voice rule-provider must be absent');
+assert(!clash['rule-providers'].Apple_Domain && !clash['rule-providers'].China_Domain, 'legacy split Apple_Domain/China_Domain providers must be absent');
+assert(!shadowrocket.includes('blackmatrix7/ios_rule_script'), 'Shadowrocket deprecated blackmatrix7 reference must be absent');
+assert(!clashSource.includes('blackmatrix7/ios_rule_script'), 'Clash deprecated blackmatrix7 reference must be absent');
 
 // Validate every Clash rule-provider against the routing pipeline SSOT.
 for (const expected of pipeline.providers) {

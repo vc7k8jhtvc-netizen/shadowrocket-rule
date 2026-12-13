@@ -38,6 +38,21 @@ const SOURCES = Object.freeze({
   })
 });
 
+const MONITORED_REPOSITORIES = Object.freeze([
+  Object.freeze({
+    id: 'metaRulesDat',
+    name: 'MetaCubeX/meta-rules-dat',
+    repository: 'MetaCubeX/meta-rules-dat',
+    purpose: 'Clash .mrs 与 Shadowrocket 规则集上游'
+  }),
+  Object.freeze({
+    id: 'maaseaSgmodule',
+    name: 'Maasea/sgmodule',
+    repository: 'Maasea/sgmodule',
+    purpose: 'Shadowrocket YouTube 增强脚本上游'
+  })
+]);
+
 function assert(ok, message) {
   if (!ok) throw new Error(message);
 }
@@ -217,6 +232,22 @@ async function fetchGitHubRelease(fetchOptions, githubToken, source) {
   };
 }
 
+async function fetchGitHubRepositoryHealth(fetchOptions, githubToken, repoSpec) {
+  const url = 'https://api.github.com/repos/' + repoSpec.repository;
+  const data = await fetchJson(url, {
+    ...fetchOptions,
+    headers: githubHeaders(githubToken)
+  });
+  assert(data && typeof data === 'object' && typeof data.archived === 'boolean',
+    repoSpec.name + ' repository metadata is missing archived flag');
+  return {
+    archived: data.archived,
+    disabled: Boolean(data.disabled),
+    pushedAt: typeof data.pushed_at === 'string' ? data.pushed_at : '',
+    htmlUrl: data.html_url || 'https://github.com/' + repoSpec.repository
+  };
+}
+
 async function collectUpstreamVersions(options = {}) {
   const fetchOptions = {
     fetchImpl: options.fetchImpl || globalThis.fetch,
@@ -257,6 +288,43 @@ async function collectUpstreamVersions(options = {}) {
   return results;
 }
 
+async function collectMonitoredRepositories(options = {}) {
+  const fetchOptions = {
+    fetchImpl: options.fetchImpl || globalThis.fetch,
+    retries: options.retries,
+    timeoutMs: options.timeoutMs,
+    retryDelayMs: options.retryDelayMs
+  };
+  const githubToken = options.githubToken === undefined ? (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '') : options.githubToken;
+  const settled = await Promise.allSettled(
+    MONITORED_REPOSITORIES.map(spec => fetchGitHubRepositoryHealth(fetchOptions, githubToken, spec))
+  );
+
+  const results = {};
+  const failures = [];
+  for (let index = 0; index < MONITORED_REPOSITORIES.length; index++) {
+    const spec = MONITORED_REPOSITORIES[index];
+    const outcome = settled[index];
+    if (outcome.status === 'fulfilled') {
+      results[spec.id] = outcome.value;
+    } else {
+      failures.push({ id: spec.id, name: spec.name, kind: 'repository', error: outcome.reason });
+    }
+  }
+
+  if (failures.length) {
+    const message = failures.length === 1
+      ? failures[0].name + ': ' + failures[0].error.message
+      : failures.length + ' upstream repository checks failed:\n- ' + failures.map(item => item.name + ': ' + item.error.message).join('\n- ');
+    const aggregated = new Error(message);
+    aggregated.failures = failures;
+    aggregated.partialRepositories = results;
+    throw aggregated;
+  }
+
+  return results;
+}
+
 function formatTimestamp(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
@@ -278,32 +346,66 @@ function statusLabel(source) {
   return '✅ 已对齐';
 }
 
+function repoStatusLabel(repo) {
+  if (repo.status === 'active') return '✅ 活跃';
+  if (repo.status === 'disabled') return '🛑 已停用';
+  return '🛑 已归档';
+}
+
 function renderSummary(report) {
   const rows = report.sources.map(source =>
     '| ' + source.name + ' | `' + source.currentDisplay + '` | `' + source.latestDisplay + '` | ' + statusLabel(source) + ' | ' + source.recommendation + ' |'
   );
+  const repositories = Array.isArray(report.repositories) ? report.repositories : [];
   const updates = report.sources.filter(source => source.status === 'update');
   const ahead = report.sources.filter(source => source.status === 'ahead');
+  const archivedRepos = repositories.filter(repo => repo.status !== 'active');
+
+  const attention = [];
+  if (updates.length) attention.push('发现 ' + updates.length + ' 项上游版本更新');
+  if (ahead.length) attention.push('存在基线高于上游的客户端项目');
+  if (archivedRepos.length) {
+    attention.push('发现 ' + archivedRepos.length + ' 个上游仓库已归档/停用（' + archivedRepos.map(repo => repo.name).join('、') + '）');
+  }
+
   let conclusion;
-  if (updates.length) {
-    conclusion = '发现 ' + updates.length + ' 项上游更新，建议评估并跟随。版本号变化不等于兼容性已确认，请结合发布说明与自动化检查决定。';
-  } else if (ahead.length) {
-    conclusion = '未发现上游新版本；存在基线高于上游的项目，请检查来源或基线配置。';
+  if (attention.length) {
+    conclusion = attention.join('，') + '，建议评估并跟进。版本号或仓库状态变化不等于兼容性已确认，请结合发布说明与自动化检查决定。';
+  } else if (repositories.length) {
+    conclusion = '未发现上游版本更新，受监控上游仓库均处于活跃状态，项目无需跟随。';
   } else {
     conclusion = '未发现上游更新，项目无需跟随。';
   }
-  return [
+
+  const scopeSuffix = repositories.length
+    ? '；上游仓库：' + repositories.map(repo => repo.name).join('、')
+    : '';
+  const lines = [
     '## 上游版本检测',
     '',
     '- 检测时间：' + formatTimestamp(report.generatedAt),
-    '- 检测范围：Shadowrocket、Clash Verge Rev、Mihomo',
+    '- 检测范围：Shadowrocket、Clash Verge Rev、Mihomo' + scopeSuffix,
     '',
     '| 项目 | 当前基线 | 上游最新 | 状态 | 建议 |',
     '|---|---|---|---|---|',
-    ...rows,
-    '',
-    '**结论：** ' + conclusion
-  ].join('\n');
+    ...rows
+  ];
+
+  if (repositories.length) {
+    lines.push(
+      '',
+      '### 上游仓库状态',
+      '',
+      '| 仓库 | 用途 | 最近推送 | 状态 | 建议 |',
+      '|---|---|---|---|---|',
+      ...repositories.map(repo =>
+        '| ' + repo.name + ' | ' + repo.purpose + ' | `' + (repo.pushedAt || '-') + '` | ' + repoStatusLabel(repo) + ' | ' + repo.recommendation + ' |'
+      )
+    );
+  }
+
+  lines.push('', '**结论：** ' + conclusion);
+  return lines.join('\n');
 }
 
 function wrapPlainTextFence(text) {
@@ -316,7 +418,7 @@ function wrapPlainTextFence(text) {
   return fence + 'text\n' + content + '\n' + fence;
 }
 
-function renderFailureSummary(config, failures, partialUpstreams = {}, generatedAt = new Date().toISOString()) {
+function renderFailureSummary(config, failures, partialUpstreams = {}, generatedAt = new Date().toISOString(), partialRepositories = {}) {
   const failureById = new Map((failures || []).map(item => [item.id, item]));
   const specs = [SOURCES.shadowrocket, SOURCES.clashVergeRev, SOURCES.mihomo];
   const rows = specs.map(spec => {
@@ -334,18 +436,42 @@ function renderFailureSummary(config, failures, partialUpstreams = {}, generated
       : '-';
     return '| ' + spec.name + ' | ' + baseline + ' | ✅ 已获取 | 上游版本：' + latest + ' |';
   });
-  return [
+
+  const hasRepoData = MONITORED_REPOSITORIES.some(repo => failureById.has(repo.id) || Boolean(partialRepositories[repo.id]));
+  const lines = [
     '## 上游版本检测',
     '',
     '- 检测时间：' + formatTimestamp(generatedAt),
-    '- 检测范围：Shadowrocket、Clash Verge Rev、Mihomo',
+    '- 检测范围：Shadowrocket、Clash Verge Rev、Mihomo' + (hasRepoData ? '；上游仓库：' + MONITORED_REPOSITORIES.map(repo => repo.name).join('、') : ''),
     '',
     '| 项目 | 当前基线 | 状态 | 详情 |',
     '|---|---|---|---|',
-    ...rows,
-    '',
-    '**结论：** 部分或全部上游检测失败，已跳过 Issue 创建与关闭操作。'
-  ].join('\n');
+    ...rows
+  ];
+
+  if (hasRepoData) {
+    lines.push(
+      '',
+      '### 上游仓库状态',
+      '',
+      '| 仓库 | 状态 | 详情 |',
+      '|---|---|---|',
+      ...MONITORED_REPOSITORIES.map(spec => {
+        const failure = failureById.get(spec.id);
+        if (failure) {
+          const detail = String(failure.error && failure.error.message || failure.error || 'unknown error').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+          return '| ' + spec.name + ' | ❌ 检测失败 | ' + truncate(detail, 200) + ' |';
+        }
+        const fetched = partialRepositories[spec.id];
+        if (!fetched) return '| ' + spec.name + ' | - | 未检测 |';
+        const stateText = fetched.archived ? '🛑 已归档' : (fetched.disabled ? '🛑 已停用' : '✅ 活跃');
+        return '| ' + spec.name + ' | ' + stateText + ' | 最近推送：`' + (fetched.pushedAt || '-') + '` |';
+      })
+    );
+  }
+
+  lines.push('', '**结论：** 部分或全部上游检测失败，已跳过 Issue 创建与关闭操作。');
+  return lines.join('\n');
 }
 
 function renderIssueBody(report) {
@@ -375,23 +501,45 @@ function renderIssueBody(report) {
     return lines.join('\n');
   }).join('\n\n');
 
-  return [
+  const repositories = Array.isArray(report.repositories) ? report.repositories : [];
+  const sections = [
     renderSummary(report),
     '',
     '## 来源明细',
     '',
-    details,
+    details
+  ];
+
+  if (repositories.length) {
+    const repoDetails = repositories.map(repo => {
+      const lines = [
+        '### ' + repo.name,
+        '',
+        '- 用途：' + repo.purpose,
+        '- 状态：' + repoStatusLabel(repo),
+        '- 最近推送：`' + (repo.pushedAt || '-') + '`',
+        '- 仓库链接：' + repo.htmlUrl,
+        '- 跟进建议：' + repo.recommendation
+      ];
+      return lines.join('\n');
+    }).join('\n\n');
+    sections.push('', '## 上游仓库明细', '', repoDetails);
+  }
+
+  sections.push(
     '',
     '## 跟进步骤',
     '',
     '1. 查看对应上游发布说明，确认是否存在配置格式、脚本 API 或客户端行为变化（如暂不跟随，可保持本 Issue 开启以静默，或手动关闭以忽略当前版本组合直至上游再次变化）。',
-    '2. 如需跟随，更新 `config.json` 中对应版本基线；Mihomo 还需同步校验和与下载地址。',
-    '3. 按项目文档同步 `README.md`、`CHANGELOG.md` 等受影响文档，并运行 `npm run version:sync`。',
+    '2. 如需跟随客户端版本，更新 `config.json` 中对应版本基线；Mihomo 还需同步校验和与下载地址，随后按文档同步 `README.md`、`CHANGELOG.md` 并运行 `npm run version:sync`。',
+    '3. 若检测到 `MetaCubeX/meta-rules-dat` 或 `Maasea/sgmodule` 已归档/停用，请评估迁移至活跃维护的规则或脚本替代源，并更新 `rules/routing-pipeline.json` 或 `YouTube.Enhance.Shadowrocket.sgmodule`。',
     '4. 运行 `npm run check:parallel && npm test`，验证通过后提交推送；本 Issue 可手动关闭，或等待下次定时巡检 / 手动触发工作流时自动关闭。'
-  ].join('\n');
+  );
+
+  return sections.join('\n');
 }
 
-function buildReport(config, upstreams, generatedAt = new Date().toISOString()) {
+function buildReport(config, upstreams, generatedAt = new Date().toISOString(), repositories = null) {
   const specs = [SOURCES.shadowrocket, SOURCES.clashVergeRev, SOURCES.mihomo];
   const sources = specs.map(spec => {
     const currentVersion = normalizeVersion(config[spec.currentKey]);
@@ -414,18 +562,61 @@ function buildReport(config, upstreams, generatedAt = new Date().toISOString()) 
       notes: truncate(upstream.notes, 1800)
     };
   });
+
+  const repositoryEntries = repositories == null ? [] : MONITORED_REPOSITORIES.map(spec => {
+    const repo = repositories[spec.id];
+    assert(repo && typeof repo.archived === 'boolean', spec.name + ' upstream repository status is missing');
+    const archived = Boolean(repo.archived);
+    const disabled = Boolean(repo.disabled);
+    const active = !archived && !disabled;
+    const status = active ? 'active' : (disabled && !archived ? 'disabled' : 'archived');
+    return {
+      id: spec.id,
+      name: spec.name,
+      repository: spec.repository,
+      purpose: spec.purpose,
+      archived,
+      disabled,
+      status,
+      pushedAt: repo.pushedAt || '',
+      htmlUrl: repo.htmlUrl || 'https://github.com/' + spec.repository,
+      recommendation: active ? '活跃维护中，无需处理' : '上游仓库已归档或停用，请评估迁移替代源'
+    };
+  });
+
+  const hasUpdates = sources.some(source => source.status === 'update');
+  const hasArchivedRepos = repositoryEntries.some(repo => repo.status !== 'active');
   const report = {
     generatedAt,
     sources,
-    hasUpdates: sources.some(source => source.status === 'update'),
-    hasAttention: sources.some(source => source.status !== 'current')
+    repositories: repositoryEntries,
+    hasUpdates,
+    hasArchivedRepos,
+    hasAttention: sources.some(source => source.status !== 'current') || hasArchivedRepos
   };
-  report.stateHash = crypto.createHash('sha256').update(JSON.stringify(sources.map(source => ({
-    id: source.id,
-    currentVersion: source.currentVersion,
-    latestVersion: source.latestVersion,
-    status: source.status
-  })))).digest('hex');
+
+  // Deliberately exclude pushedAt from stateHash so routine upstream commits do not churn open Issues.
+  const statePayload = repositoryEntries.length > 0
+    ? {
+        sources: sources.map(source => ({
+          id: source.id,
+          currentVersion: source.currentVersion,
+          latestVersion: source.latestVersion,
+          status: source.status
+        })),
+        repositories: repositoryEntries.map(repo => ({
+          id: repo.id,
+          status: repo.status
+        }))
+      }
+    : sources.map(source => ({
+        id: source.id,
+        currentVersion: source.currentVersion,
+        latestVersion: source.latestVersion,
+        status: source.status
+      }));
+
+  report.stateHash = crypto.createHash('sha256').update(JSON.stringify(statePayload)).digest('hex');
   report.summary = renderSummary(report);
   report.issueBody = renderIssueBody(report);
   return report;
@@ -435,9 +626,59 @@ async function checkUpstreamUpdates(options = {}) {
   const root = options.root || DEFAULT_ROOT;
   const logger = options.logger || new Logger('[upstream]');
   const config = loadProjectConfig(root);
-  const upstreams = await collectUpstreamVersions(options);
-  const report = buildReport(config, upstreams, (options.now || new Date()).toISOString());
-  logger.success('upstream versions checked (' + report.sources.map(source => source.name + '=' + source.latestDisplay).join(', ') + ')');
+  const fetchOptions = {
+    fetchImpl: options.fetchImpl || globalThis.fetch,
+    retries: options.retries,
+    timeoutMs: options.timeoutMs,
+    retryDelayMs: options.retryDelayMs
+  };
+  const githubToken = options.githubToken === undefined ? (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '') : options.githubToken;
+
+  const clientSpecs = [
+    { kind: 'client', spec: SOURCES.shadowrocket, promise: fetchShadowrocketRelease(fetchOptions) },
+    { kind: 'client', spec: SOURCES.clashVergeRev, promise: fetchGitHubRelease(fetchOptions, githubToken, SOURCES.clashVergeRev) },
+    { kind: 'client', spec: SOURCES.mihomo, promise: fetchGitHubRelease(fetchOptions, githubToken, SOURCES.mihomo) }
+  ];
+  const repoSpecs = MONITORED_REPOSITORIES.map(spec => ({
+    kind: 'repository',
+    spec,
+    promise: fetchGitHubRepositoryHealth(fetchOptions, githubToken, spec)
+  }));
+  const allTasks = [...clientSpecs, ...repoSpecs];
+  const settled = await Promise.allSettled(allTasks.map(item => item.promise));
+
+  const upstreams = {};
+  const repositories = {};
+  const failures = [];
+  for (let index = 0; index < allTasks.length; index++) {
+    const task = allTasks[index];
+    const outcome = settled[index];
+    if (outcome.status === 'fulfilled') {
+      if (task.kind === 'client') upstreams[task.spec.id] = outcome.value;
+      else repositories[task.spec.id] = outcome.value;
+    } else {
+      failures.push({ id: task.spec.id, name: task.spec.name, kind: task.kind, error: outcome.reason });
+    }
+  }
+
+  if (failures.length) {
+    const message = failures.length === 1
+      ? failures[0].name + ': ' + failures[0].error.message
+      : failures.length + ' upstream checks failed:\n- ' + failures.map(item => item.name + ': ' + item.error.message).join('\n- ');
+    const aggregated = new Error(message);
+    aggregated.failures = failures;
+    aggregated.partialUpstreams = upstreams;
+    aggregated.partialRepositories = repositories;
+    throw aggregated;
+  }
+
+  const report = buildReport(config, upstreams, (options.now || new Date()).toISOString(), repositories);
+  logger.success(
+    'upstream versions checked (' +
+    report.sources.map(source => source.name + '=' + source.latestDisplay).join(', ') +
+    '; repos=' + report.repositories.map(repo => repo.name + ':' + repo.status).join(', ') +
+    ')'
+  );
   return report;
 }
 
@@ -457,6 +698,7 @@ function writeGitHubOutputs(filePath, report) {
   if (!filePath) return;
   appendTextFile(filePath, [
     'has_updates=' + report.hasUpdates,
+    'has_archived_repos=' + Boolean(report.hasArchivedRepos),
     'has_attention=' + report.hasAttention,
     'state_hash=' + report.stateHash,
     ''
@@ -474,7 +716,7 @@ function usage() {
     '  --help                 Show this help',
     '',
     'Environment:',
-    '  GITHUB_TOKEN / GH_TOKEN  Optional token for the GitHub Releases API'
+    '  GITHUB_TOKEN / GH_TOKEN  Optional token for the GitHub Releases & Repos API'
   ].join('\n'));
 }
 
@@ -514,7 +756,10 @@ async function main() {
       } catch {
         config = null;
       }
-      appendTextFile(parsed.options.summary, renderFailureSummary(config, error.failures, error.partialUpstreams) + '\n\n');
+      appendTextFile(
+        parsed.options.summary,
+        renderFailureSummary(config, error.failures, error.partialUpstreams, undefined, error.partialRepositories) + '\n\n'
+      );
     }
     throw error;
   }
@@ -524,8 +769,11 @@ async function main() {
   console.log(report.summary);
   if (report.hasUpdates) {
     logger.warn('upstream updates detected; evaluate the release notes before changing baselines');
-  } else if (report.hasAttention) {
+  } else if (report.hasAttention && !report.hasArchivedRepos) {
     logger.warn('baseline is ahead of upstream; verify upstream source or config.json');
+  }
+  if (report.hasArchivedRepos) {
+    logger.warn('archived or disabled upstream repository detected; evaluate migration alternatives');
   }
 }
 
@@ -539,11 +787,13 @@ if (require.main === module) {
 
 module.exports = {
   DEFAULT_ROOT,
+  MONITORED_REPOSITORIES,
   SOURCES,
   appendTextFile,
   buildReport,
   checkUpstreamUpdates,
   classifyVersion,
+  collectMonitoredRepositories,
   collectUpstreamVersions,
   compareVersions,
   fetchJson,

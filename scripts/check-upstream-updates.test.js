@@ -81,6 +81,24 @@ function baseUpstreams(overrides = {}) {
   };
 }
 
+function baseRepositories(overrides = {}) {
+  return {
+    metaRulesDat: {
+      archived: false,
+      disabled: false,
+      pushedAt: '2026-12-12T11:58:01Z',
+      htmlUrl: 'https://github.com/MetaCubeX/meta-rules-dat'
+    },
+    maaseaSgmodule: {
+      archived: false,
+      disabled: false,
+      pushedAt: '2026-07-19T08:34:04Z',
+      htmlUrl: 'https://github.com/Maasea/sgmodule'
+    },
+    ...overrides
+  };
+}
+
 function createIssueFetcher(initialOpenIssues = [], initialClosedIssues = []) {
   const calls = [];
   const openIssues = initialOpenIssues.slice();
@@ -180,12 +198,13 @@ async function testBuildReportAndIssueBody() {
   }), '2026-12-13T02:23:00.000Z');
 
   assert.strictEqual(report.hasUpdates, true);
+  assert.strictEqual(report.hasArchivedRepos, false);
   assert.strictEqual(report.hasAttention, true);
   assert.strictEqual(report.sources[0].status, 'update');
   assert.strictEqual(report.sources[0].updateType, 'patch');
   assert.strictEqual(report.sources[1].updateType, 'minor');
   assert.strictEqual(report.sources[2].status, 'current');
-  assert.match(report.summary, /发现 2 项上游更新/);
+  assert.match(report.summary, /发现 2 项上游版本更新/);
   assert.match(report.issueBody, /### Shadowrocket\n\n- 当前基线/);
   assert.match(report.issueBody, /````text\nFix by @someone \(#3496\)/);
   assert.doesNotMatch(report.issueBody, /Mihomo release notes/);
@@ -200,6 +219,29 @@ async function testBuildReportAndIssueBody() {
   assert.match(aheadReport.summary, /基线高于上游/);
   assert.match(aheadReport.issueBody, /### Mihomo\n\n- 当前基线/);
   assert.match(aheadReport.issueBody, /Mihomo release notes/);
+
+  // Active repositories must keep hasAttention=false and stateHash stable across pushedAt changes.
+  const activeRepoA = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories());
+  const activeRepoB = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories({
+    metaRulesDat: { ...baseRepositories().metaRulesDat, pushedAt: '2026-12-13T08:00:00Z' }
+  }));
+  assert.strictEqual(activeRepoA.hasArchivedRepos, false);
+  assert.strictEqual(activeRepoA.hasAttention, false);
+  assert.strictEqual(activeRepoA.stateHash, activeRepoB.stateHash, 'routine upstream push must not churn stateHash');
+  assert.match(activeRepoA.summary, /上游仓库状态/);
+  assert.match(activeRepoA.summary, /MetaCubeX\/meta-rules-dat/);
+
+  // Archived repository triggers attention even when all client versions are current.
+  const archivedReport = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories({
+    metaRulesDat: { ...baseRepositories().metaRulesDat, archived: true }
+  }));
+  assert.strictEqual(archivedReport.hasUpdates, false);
+  assert.strictEqual(archivedReport.hasArchivedRepos, true);
+  assert.strictEqual(archivedReport.hasAttention, true);
+  assert.notStrictEqual(archivedReport.stateHash, activeRepoA.stateHash);
+  assert.match(archivedReport.summary, /已归档/);
+  assert.match(archivedReport.issueBody, /## 上游仓库明细/);
+  assert.match(archivedReport.issueBody, /迁移至活跃维护的规则或脚本替代源/);
 
   const fenced = wrapPlainTextFence('hello ``` world');
   assert.ok(fenced.startsWith('````text\n') && fenced.endsWith('\n````'));
@@ -296,8 +338,14 @@ async function testNetworkCollectionAndFailures() {
       if (url.includes('clash-verge-rev')) {
         return response({ tag_name: 'v2.6.0', html_url: 'https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/v2.6.0', published_at: '2026-12-01T00:00:00Z', body: 'Clash notes' });
       }
-      if (url.includes('MetaCubeX')) {
+      if (url.includes('/repos/MetaCubeX/mihomo/releases/latest')) {
         return response({ tag_name: 'v1.19.33', html_url: 'https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.33', published_at: '2026-10-01T00:00:00Z', body: 'Mihomo notes' });
+      }
+      if (url.endsWith('/repos/MetaCubeX/meta-rules-dat')) {
+        return response({ full_name: 'MetaCubeX/meta-rules-dat', archived: false, disabled: false, pushed_at: '2026-12-12T11:58:01Z', html_url: 'https://github.com/MetaCubeX/meta-rules-dat' });
+      }
+      if (url.endsWith('/repos/Maasea/sgmodule')) {
+        return response({ full_name: 'Maasea/sgmodule', archived: false, disabled: false, pushed_at: '2026-07-19T08:34:04Z', html_url: 'https://github.com/Maasea/sgmodule' });
       }
       throw new Error('unexpected URL: ' + url);
     };
@@ -310,10 +358,12 @@ async function testNetworkCollectionAndFailures() {
       now: new Date('2026-12-13T02:23:00.000Z'),
       logger: silentLogger
     });
-    assert.strictEqual(calls.length, 3);
+    assert.strictEqual(calls.length, 5);
     assert.ok(calls.every(call => call.headers.Authorization === 'Bearer test-token' || call.url.includes('itunes.apple.com')));
     assert.strictEqual(report.hasUpdates, true);
+    assert.strictEqual(report.hasArchivedRepos, false);
     assert.strictEqual(report.sources[0].latestVersion, '2.2.94');
+    assert.strictEqual(report.repositories.length, 2);
 
     await expectReject('draft release', () => collectUpstreamVersions({
       retryDelayMs: 0,
@@ -326,7 +376,7 @@ async function testNetworkCollectionAndFailures() {
     await expectReject('prerelease', () => collectUpstreamVersions({
       retryDelayMs: 0,
       fetchImpl: async url => {
-        if (url.includes('MetaCubeX')) return response({ tag_name: 'v1.20.0-alpha', draft: false, prerelease: true });
+        if (url.includes('/repos/MetaCubeX/mihomo/releases/latest')) return response({ tag_name: 'v1.20.0-alpha', draft: false, prerelease: true });
         return fetchImpl(url);
       }
     }), /prerelease/);
@@ -339,21 +389,45 @@ async function testNetworkCollectionAndFailures() {
       }
     }), /no app record/);
 
-    const multiErr = await expectReject('multiple failures aggregated', () => collectUpstreamVersions({
+    const repoErr = await expectReject('repo check failure', () => checkUpstreamUpdates({
+      root: temp,
+      retryDelayMs: 0,
+      retries: 0,
+      fetchImpl: async url => {
+        if (url.endsWith('/repos/Maasea/sgmodule')) return response({ message: 'not found' }, 404);
+        return fetchImpl(url);
+      },
+      logger: silentLogger
+    }), /Maasea\/sgmodule/);
+    assert.strictEqual(repoErr.failures.length, 1);
+    assert.strictEqual(repoErr.partialRepositories.metaRulesDat.archived, false);
+
+    const multiErr = await expectReject('multiple failures aggregated', () => checkUpstreamUpdates({
+      root: temp,
       retryDelayMs: 0,
       retries: 0,
       fetchImpl: async url => {
         if (url.includes('itunes.apple.com')) return response({ results: [] });
         if (url.includes('clash-verge-rev')) return response({ message: 'rate limited' }, 403);
+        if (url.endsWith('/repos/MetaCubeX/meta-rules-dat')) return response({ message: 'server error' }, 500);
         return fetchImpl(url);
-      }
-    }), /2 upstream checks failed/);
-    assert.strictEqual(multiErr.failures.length, 2);
+      },
+      logger: silentLogger
+    }), /3 upstream checks failed/);
+    assert.strictEqual(multiErr.failures.length, 3);
     assert.strictEqual(multiErr.partialUpstreams.mihomo.latestVersion, 'v1.19.33');
+    assert.strictEqual(multiErr.partialRepositories.maaseaSgmodule.archived, false);
 
-    const failureMd = renderFailureSummary(baseConfig(), multiErr.failures, multiErr.partialUpstreams, '2026-12-13T02:23:00.000Z');
+    const failureMd = renderFailureSummary(
+      baseConfig(),
+      multiErr.failures,
+      multiErr.partialUpstreams,
+      '2026-12-13T02:23:00.000Z',
+      multiErr.partialRepositories
+    );
     assert.match(failureMd, /❌ 检测失败/);
     assert.match(failureMd, /✅ 已获取/);
+    assert.match(failureMd, /✅ 活跃/);
     assert.match(failureMd, /已跳过 Issue 创建与关闭操作/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
@@ -370,7 +444,10 @@ async function testIssueManager() {
   const aheadReport = buildReport(baseConfig(), baseUpstreams({
     mihomo: { ...baseUpstreams().mihomo, latestVersion: 'v1.19.32' }
   }), '2026-12-13T02:23:00.000Z');
-  const noUpdateReport = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z');
+  const archivedRepoReport = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories({
+    maaseaSgmodule: { ...baseRepositories().maaseaSgmodule, archived: true }
+  }));
+  const noUpdateReport = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories());
 
   // Create returns actual issueNumber
   const created = createIssueFetcher([]);
@@ -387,6 +464,20 @@ async function testIssueManager() {
   assert.strictEqual(created.openIssues.length, 1);
   assert.strictEqual(created.openIssues[0].title, ISSUE_TITLE);
   assert.strictEqual(extractStateHash(created.openIssues[0].body), updateReport.stateHash);
+
+  // Archived repository alone triggers issue creation even when hasUpdates is false
+  const archivedOpen = createIssueFetcher([]);
+  const archivedIssueResult = await manageUpstreamUpdateIssue({
+    report: archivedRepoReport,
+    repository: 'owner/repo',
+    githubToken: 'test-token',
+    apiUrl: 'https://api.example.test',
+    fetchImpl: archivedOpen.fetchImpl,
+    logger: silentLogger
+  });
+  assert.strictEqual(archivedIssueResult.action, 'created');
+  assert.strictEqual(archivedIssueResult.issueNumber, 1);
+  assert.match(archivedOpen.openIssues[0].body, /Maasea\/sgmodule/);
 
   // Unchanged skips writes
   const unchanged = createIssueFetcher([{ number: 7, title: ISSUE_TITLE, body: buildIssueBody(updateReport) }]);
@@ -555,9 +646,10 @@ async function testCliHelpers() {
     assert.strictEqual(fs.readFileSync(outFile, 'utf8'), 'hello world\n');
 
     const ghFile = path.join(temp, 'gh-out.txt');
-    writeGitHubOutputs(ghFile, { hasUpdates: true, hasAttention: true, stateHash: 'a'.repeat(64) });
+    writeGitHubOutputs(ghFile, { hasUpdates: true, hasArchivedRepos: false, hasAttention: true, stateHash: 'a'.repeat(64) });
     const ghText = fs.readFileSync(ghFile, 'utf8');
     assert.match(ghText, /has_updates=true/);
+    assert.match(ghText, /has_archived_repos=false/);
     assert.match(ghText, /has_attention=true/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

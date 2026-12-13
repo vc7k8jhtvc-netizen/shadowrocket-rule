@@ -69,32 +69,74 @@ assert(!direct.rules.some(rule => rule.startsWith('RULE-SET,Global,')), 'old Glo
 assert(!direct.rules.some(rule => rule.startsWith('RULE-SET,Custom,')), 'removed Custom rule must be absent');
 assert(!direct.rules.some(rule => rule.startsWith('RULE-SET,OpenAI_Voice,')), 'removed OpenAI_Voice rule must be absent');
 
+assert(!('Apple_Domain' in direct['rule-providers']), 'legacy Apple_Domain provider must be absent');
+assert(!('China_Domain' in direct['rule-providers']), 'legacy China_Domain provider must be absent');
+for (const [providerName, provider] of Object.entries(direct['rule-providers'])) {
+  assert(typeof provider.url === 'string' && !provider.url.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 URL in provider: ' + providerName);
+}
+
+assert(direct['rule-providers'].Lan.behavior === 'domain' && direct['rule-providers'].Lan.format === 'mrs', 'Lan geosite provider');
+assert(direct['rule-providers'].Lan.url.endsWith('/geo/geosite/private.mrs'), 'Lan geosite URL');
+assert(direct['rule-providers'].Lan.path === './rule_providers/geosite-private.mrs', 'Lan geosite path');
+assert(direct['rule-providers'].Lan_IP.behavior === 'ipcidr' && direct['rule-providers'].Lan_IP.format === 'mrs', 'Lan_IP geoip provider');
+assert(direct['rule-providers'].Lan_IP.url.endsWith('/geo/geoip/private.mrs'), 'Lan_IP geoip URL');
+assert(direct['rule-providers'].Lan_IP.path === './rule_providers/geoip-private.mrs', 'Lan_IP geoip path');
+
 assert(direct['rule-providers'].Netflix, 'Netflix provider missing');
-assert(direct['rule-providers'].Netflix.behavior === 'classical', 'Netflix provider behavior');
-assert(direct['rule-providers'].Netflix.format === 'yaml', 'Netflix provider format');
-assert(direct['rule-providers'].Netflix.url.endsWith('/Clash/Netflix/Netflix_Classical.yaml'), 'Netflix provider source');
-assert(direct['rule-providers'].Netflix.path === './rule_providers/Netflix_Classical.yaml', 'Netflix provider path');
+assert(direct['rule-providers'].Netflix.behavior === 'domain', 'Netflix provider behavior');
+assert(direct['rule-providers'].Netflix.format === 'mrs', 'Netflix provider format');
+assert(direct['rule-providers'].Netflix.url.endsWith('/geo/geosite/netflix.mrs'), 'Netflix provider source');
+assert(direct['rule-providers'].Netflix.path === './rule_providers/geosite-netflix.mrs', 'Netflix provider path');
+assert(direct['rule-providers'].Netflix_IP.behavior === 'ipcidr' && direct['rule-providers'].Netflix_IP.format === 'mrs', 'Netflix_IP provider');
+assert(direct['rule-providers'].Netflix_IP.url.endsWith('/geo/geoip/netflix.mrs'), 'Netflix_IP provider source');
+assert(direct['rule-providers'].Netflix_IP.path === './rule_providers/geoip-netflix.mrs', 'Netflix_IP provider path');
+
 assert(direct['rule-providers'].Adult, 'Adult provider missing');
 assert(direct['rule-providers'].Adult.behavior === 'classical', 'Adult provider behavior');
 assert(direct['rule-providers'].Adult.format === 'text', 'Adult provider format');
 assert(direct['rule-providers'].Adult.url.endsWith('/Adult.list'), 'Adult provider source');
 assert(direct['rule-providers'].Adult.path === './rule_providers/Adult.list', 'Adult provider path');
-assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix,no-resolve'), 'Netflix routing rule missing');
+assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix'), 'Netflix routing rule missing');
+assert(direct.rules.includes('RULE-SET,Netflix_IP,🎬 Netflix,no-resolve'), 'Netflix_IP routing rule missing');
 assert(direct.rules.includes('RULE-SET,Adult,🔞 NSFW,no-resolve'), 'Adult routing rule missing');
 assert(direct.rules[direct.rules.length - 1] === 'MATCH,🐟 漏网之鱼', 'MATCH must route to fallback');
 
-const githubIndex = direct.rules.indexOf('RULE-SET,GitHub,💻 开发工具,no-resolve');
-const youtubeIndex = direct.rules.indexOf('RULE-SET,YouTube,▶️ YouTube,no-resolve');
-const netflixIndex = direct.rules.indexOf('RULE-SET,Netflix,🎬 Netflix,no-resolve');
-const googleIndex = direct.rules.indexOf('RULE-SET,Google,🔎 Google,no-resolve');
+const githubIndex = direct.rules.indexOf('RULE-SET,GitHub,💻 开发工具');
+const youtubeIndex = direct.rules.indexOf('RULE-SET,YouTube,▶️ YouTube');
+const netflixIndex = direct.rules.indexOf('RULE-SET,Netflix,🎬 Netflix');
+const netflixIpIndex = direct.rules.indexOf('RULE-SET,Netflix_IP,🎬 Netflix,no-resolve');
+const googleIndex = direct.rules.indexOf('RULE-SET,Google,🔎 Google');
+const googleIpIndex = direct.rules.indexOf('RULE-SET,Google_IP,🔎 Google,no-resolve');
 const adultIndex = direct.rules.indexOf('RULE-SET,Adult,🔞 NSFW,no-resolve');
-const chinaIndex = direct.rules.indexOf('RULE-SET,China,DIRECT,no-resolve');
-assert(githubIndex > 0 && githubIndex < youtubeIndex && youtubeIndex < netflixIndex && netflixIndex < googleIndex && googleIndex < adultIndex && adultIndex < chinaIndex,
-  'GitHub/YouTube/Netflix/Google/Adult/China order');
-const tiktokIndex = direct.rules.indexOf('RULE-SET,TikTok,📱 社交媒体,no-resolve');
+const chinaIndex = direct.rules.indexOf('RULE-SET,China,DIRECT');
+const chinaIpIndex = direct.rules.indexOf('RULE-SET,China_IP,DIRECT,no-resolve');
+assert(
+  githubIndex > 0 &&
+  githubIndex < youtubeIndex &&
+  youtubeIndex < netflixIndex &&
+  netflixIndex < netflixIpIndex &&
+  netflixIpIndex < googleIndex &&
+  googleIndex < googleIpIndex &&
+  googleIpIndex < adultIndex &&
+  adultIndex < chinaIndex &&
+  chinaIndex < chinaIpIndex,
+  'GitHub/YouTube/Netflix/Google/Adult/China order'
+);
+const tiktokIndex = direct.rules.indexOf('RULE-SET,TikTok,📱 社交媒体');
 for (const byteRule of ['DOMAIN-SUFFIX,snssdk.com,DIRECT', 'DOMAIN-SUFFIX,bytedapm.com,DIRECT']) {
   const idx = direct.rules.indexOf(byteRule);
   assert(idx > 0 && idx < tiktokIndex, byteRule + ' must precede TikTok');
+}
+for (const socialInline of [
+  'DOMAIN-SUFFIX,instagr.am,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbcdn.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,threads.net,📱 社交媒体',
+  'DOMAIN-SUFFIX,threads.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,facebook.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体'
+]) {
+  assert(direct.rules.includes(socialInline), 'missing social inline rule: ' + socialInline);
 }
 
 assert(group(direct, '🇺🇸 美国').proxies.includes('United States | US-01'), 'US node matching');
@@ -105,9 +147,10 @@ assert(logs.some(item => /开始生成 Clash Verge Rev 配置 \(v\d+\.\d+\.\d+\)
 assert(logs.some(item => item.message.includes('完成：')), 'completion log');
 assert(logs.some(item => item.level === 'warn' && item.message.includes('台湾')), 'fallback warning');
 assert(!logs.some(item => item.message.includes('HK-01')), 'console must not expose node names');
-assert(direct.rules[0] === 'RULE-SET,Lan,DIRECT,no-resolve', 'LAN must not resolve domains before service rules');
+assert(direct.rules[0] === 'RULE-SET,Lan,DIRECT' && direct.rules[1] === 'RULE-SET,Lan_IP,DIRECT,no-resolve',
+  'LAN must not resolve domains before service rules');
 
-// Derive all classical RULE-SET no-resolve requirements from the routing pipeline SSOT.
+// Derive all geoip/classical RULE-SET no-resolve requirements from the routing pipeline SSOT.
 const allPipelineEntries = [
   ...pipeline.preAi.flatMap(stage => stage.entries),
   ...pipeline.postAi.flatMap(stage => stage.groups.flatMap(g => g.entries))
@@ -115,16 +158,16 @@ const allPipelineEntries = [
 for (const entry of allPipelineEntries) {
   if (entry.kind === 'rule-set' && entry.noResolve) {
     const expectedRule = `RULE-SET,${entry.provider},${entry.policy},no-resolve`;
-    assert(direct.rules.includes(expectedRule), 'Clash classical RULE-SET must use no-resolve: ' + expectedRule);
+    assert(direct.rules.includes(expectedRule), 'Clash geoip/classical RULE-SET must use no-resolve: ' + expectedRule);
   }
 }
 
-assert(direct['rule-providers'].Apple_Domain.behavior === 'domain', 'Apple domain provider');
-assert(direct['rule-providers'].Apple_Domain.format === 'yaml', 'Apple domain provider format');
-assert(direct['rule-providers'].Apple_Domain.url.endsWith('/Clash/Apple/Apple_Domain.yaml'), 'Apple domain rule-provider source');
-assert(direct['rule-providers'].Apple_Domain.path === './rule_providers/Apple_Domain.yaml', 'Apple domain rule-provider path');
-assert(direct['rule-providers'].China_Domain.behavior === 'domain', 'China domain provider');
-assert(direct['rule-providers'].China_Domain.format === 'yaml', 'China domain provider format');
+assert(direct['rule-providers'].Apple.behavior === 'domain', 'Apple domain provider');
+assert(direct['rule-providers'].Apple.format === 'mrs', 'Apple domain provider format');
+assert(direct['rule-providers'].Apple.url.endsWith('/geo/geosite/apple.mrs'), 'Apple domain rule-provider source');
+assert(direct['rule-providers'].Apple.path === './rule_providers/geosite-apple.mrs', 'Apple domain rule-provider path');
+assert(direct['rule-providers'].China.behavior === 'domain', 'China domain provider');
+assert(direct['rule-providers'].China.format === 'mrs', 'China domain provider format');
 assert(!group(direct, '🐟 FINAL'), 'obsolete FINAL policy group must be absent');
 
 const ruleSetNames = new Set(Object.keys(direct['rule-providers']));
@@ -133,16 +176,17 @@ for (const rule of direct.rules) {
   const name = rule.split(',')[1];
   assert(ruleSetNames.has(name), `missing rule provider: ${name}`);
 }
-const appleDomainIndex = direct.rules.indexOf('RULE-SET,Apple_Domain,🍎 Apple');
-const appleIndex = direct.rules.indexOf('RULE-SET,Apple,🍎 Apple,no-resolve');
-const microsoftIndex = direct.rules.indexOf('RULE-SET,Microsoft,🪟 Microsoft,no-resolve');
-const chinaDomainIndex = direct.rules.indexOf('RULE-SET,China_Domain,DIRECT');
+const appleIndex = direct.rules.indexOf('RULE-SET,Apple,🍎 Apple');
+const appleIpIndex = direct.rules.indexOf('IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve');
+const microsoftIndex = direct.rules.indexOf('RULE-SET,Microsoft,🪟 Microsoft');
 const fallbackIndex = direct.rules.indexOf('MATCH,🐟 漏网之鱼');
-assert(adultIndex < appleDomainIndex && appleDomainIndex < appleIndex && appleIndex < microsoftIndex && microsoftIndex < chinaDomainIndex,
-  'Adult/Apple_Domain/Apple/Microsoft/China_Domain order');
-assert(chinaDomainIndex < chinaIndex && chinaIndex < fallbackIndex, 'China_Domain/China/fallback order');
-assert(direct['rule-providers'].China_Domain.url.endsWith('/Clash/China/China_Domain.yaml'), 'China domain rule-provider source');
-assert(direct['rule-providers'].China_Domain.path === './rule_providers/China_Domain.yaml', 'China domain rule-provider path');
+assert(adultIndex < appleIndex && appleIndex < appleIpIndex && appleIpIndex < microsoftIndex && microsoftIndex < chinaIndex,
+  'Adult/Apple/Apple_IP/Microsoft/China order');
+assert(chinaIndex < chinaIpIndex && chinaIpIndex < fallbackIndex, 'China/China_IP/fallback order');
+assert(direct['rule-providers'].China.url.endsWith('/geo/geosite/cn.mrs'), 'China domain rule-provider source');
+assert(direct['rule-providers'].China.path === './rule_providers/geosite-cn.mrs', 'China domain rule-provider path');
+assert(direct['rule-providers'].China_IP.url.endsWith('/geo/geoip/cn.mrs'), 'China IP rule-provider source');
+assert(direct['rule-providers'].China_IP.path === './rule_providers/geoip-cn.mrs', 'China IP rule-provider path');
 assert(!direct.rules.includes('GEOIP,CN,DIRECT,no-resolve'), 'Clash GEOIP rule must not use no-resolve');
 assert(direct.rules.includes('GEOIP,CN,DIRECT'), 'GEOIP CN direct rule');
 
@@ -207,11 +251,11 @@ const dependencyInput = {
     'fake-ip-filter': ['rule-set:SubscriptionDomain', 'rule-set:WinBackslash', 'rule-set:CaseClash']
   },
   'rule-providers': {
-    China: { type: 'inline', behavior: 'domain', payload: ['+.fixture.invalid'], path: './rule_providers/China.yaml' },
+    China: { type: 'inline', behavior: 'domain', payload: ['+.fixture.invalid'], path: './rule_providers/geosite-cn.mrs' },
     SubscriptionDomain: { type: 'inline', behavior: 'domain', payload: ['+.subscription.invalid'], proxy: 'Transport' },
     MixedDomain: { type: 'inline', behavior: 'domain', payload: ['+.mixed.invalid'] },
-    WinBackslash: { type: 'inline', behavior: 'domain', payload: ['+.win.invalid'], path: '.\\rule_providers\\China.yaml' },
-    CaseClash: { type: 'inline', behavior: 'domain', payload: ['+.case.invalid'], path: './rule_providers/china.yaml' },
+    WinBackslash: { type: 'inline', behavior: 'domain', payload: ['+.win.invalid'], path: '.\\rule_providers\\geosite-cn.mrs' },
+    CaseClash: { type: 'inline', behavior: 'domain', payload: ['+.case.invalid'], path: './rule_providers/GEOSITE-CN.MRS' },
     Unused: { type: 'inline', behavior: 'domain', payload: ['+.unused.invalid'] }
   }
 };
@@ -237,7 +281,7 @@ const policyEntries = Object.entries(dependencies.dns['nameserver-policy']);
 const dnsKey = policyEntries[0][0];
 const dnsSets = dnsKey.slice('rule-set:'.length).split(',');
 assert(dnsSets.length === 2 && dnsSets[0] !== 'China', 'colliding DNS rule-provider must be retained separately');
-assert(dependencies['rule-providers'][dnsSets[0]].path !== './rule_providers/China.yaml', 'colliding retained rule-provider path must be isolated');
+assert(dependencies['rule-providers'][dnsSets[0]].path !== './rule_providers/geosite-cn.mrs', 'colliding retained rule-provider path must be isolated');
 assert(JSON.stringify(dependencies['rule-providers'][dnsSets[0]].payload) === '["+.fixture.invalid"]', 'DNS rule-provider payload must be preserved');
 assert(dependencies['rule-providers'][dnsSets[1]].proxy === transportGroup.name, 'DNS rule-provider download dependency');
 assert(policyEntries[0][1][1] === 'https://dns.google/dns-query#' + transportGroup.name, 'nameserver-policy server #proxy dependency');
@@ -254,11 +298,11 @@ const winRetainedName = dependencies.dns['fake-ip-filter'][1].slice('rule-set:'.
 const caseRetainedName = dependencies.dns['fake-ip-filter'][2].slice('rule-set:'.length);
 const normalizedAllPaths = Object.values(dependencies['rule-providers']).map(p => p.path).filter(Boolean).map(p => p.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^(?:\.\/)+/, '').toLowerCase());
 assert(new Set(normalizedAllPaths).size === normalizedAllPaths.length, 'Windows backslash and case-insensitive rule-provider paths must never collide');
-assert(dependencies['rule-providers'][winRetainedName].path !== '.\\rule_providers\\China.yaml', 'backslash colliding path must be isolated');
-assert(dependencies['rule-providers'][caseRetainedName].path !== './rule_providers/china.yaml', 'case-colliding path must be isolated');
+assert(dependencies['rule-providers'][winRetainedName].path !== '.\\rule_providers\\geosite-cn.mrs', 'backslash colliding path must be isolated');
+assert(dependencies['rule-providers'][caseRetainedName].path !== './rule_providers/GEOSITE-CN.MRS', 'case-colliding path must be isolated');
 assert(!dependencies['rule-providers'].Unused, 'unreferenced subscription rule-providers must be discarded');
 assert(group(dependencies, '🚀 默认代理').proxies[0] === '🇭🇰 香港', 'dependency preservation must keep routing default');
-assert(dependencies['rule-providers'].China.url.endsWith('/Clash/China/China.yaml'), 'dependency preservation must keep routing provider');
+assert(dependencies['rule-providers'].China.url.endsWith('/geo/geosite/cn.mrs'), 'dependency preservation must keep routing provider');
 
 // M3: fake-ip-filter-mode: rule (RULE-SET,<name>,fake-ip|real-ip) and ntp.dialer-proxy retention.
 const ruleModeInput = {

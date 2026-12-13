@@ -7,6 +7,8 @@ on:
       - '.github/workflows/check-external-dependencies.yml'
       - 'scripts/check-external-dependencies.js'
       - 'scripts/check-external-dependencies.test.js'
+      - 'scripts/sync-shadowrocket-rules.js'
+      - 'scripts/sync-shadowrocket-rules.test.js'
       - 'scripts/check-clash-script.js'
       - 'scripts/check-youtube-module.js'
       - 'scripts/lib/routing-pipeline-loader.js'
@@ -16,6 +18,7 @@ on:
       - 'scripts/lib/logger.js'
       - 'rules/routing-pipeline.json'
       - 'rules/proxy-groups.json'
+      - 'rules/shadowrocket/**'
       - 'Adult.list'
       - 'Clash_Verge_Rev_Script.js'
       - 'Shadowrocket_Routing.conf'
@@ -26,6 +29,8 @@ on:
       - '.github/workflows/check-external-dependencies.yml'
       - 'scripts/check-external-dependencies.js'
       - 'scripts/check-external-dependencies.test.js'
+      - 'scripts/sync-shadowrocket-rules.js'
+      - 'scripts/sync-shadowrocket-rules.test.js'
       - 'scripts/check-clash-script.js'
       - 'scripts/check-youtube-module.js'
       - 'scripts/lib/routing-pipeline-loader.js'
@@ -35,6 +40,7 @@ on:
       - 'scripts/lib/logger.js'
       - 'rules/routing-pipeline.json'
       - 'rules/proxy-groups.json'
+      - 'rules/shadowrocket/**'
       - 'Adult.list'
       - 'Clash_Verge_Rev_Script.js'
       - 'Shadowrocket_Routing.conf'
@@ -75,5 +81,7 @@ jobs:
           node-version: '22'
       - name: Validate local YouTube module contract
         run: node scripts/check-youtube-module.js
-      - name: Smoke-test live Maasea and Blackmatrix dependencies
+      - name: Smoke-test live Maasea, MetaCubeX and self-hosted dependencies
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-external-dependencies.js

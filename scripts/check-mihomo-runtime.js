@@ -138,7 +138,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         }
         config['rule-providers'][name] = {
           type: 'inline', behavior: provider.behavior,
-          payload: provider.behavior === 'domain' ? ['+.audit.invalid'] : ['DOMAIN-SUFFIX,audit.invalid']
+          payload: provider.behavior === 'domain'
+            ? ['+.audit.invalid']
+            : (provider.behavior === 'ipcidr' ? ['198.51.100.0/24'] : ['DOMAIN-SUFFIX,audit.invalid'])
         };
       }
       config.rules = config.rules.filter(rule => !rule.startsWith('GEOIP,'));
@@ -181,15 +183,15 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     const output = ctx.main({ 'proxy-providers': { Test: { type: 'inline', payload: [
       { name: 'unmatched-test-node', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' }
     ] } } });
-    // Keep every generated rule before GEOIP,CN and inject IP-CIDR into every Blackmatrix classical provider
-    // so any missing no-resolve on LAN/Apple/Microsoft/GitHub/Telegram/Twitter/Instagram/TikTok/YouTube/Netflix/Google/Adult/China triggers DNS.
+    // Keep every generated rule before GEOIP,CN and inject IP-CIDR into every ipcidr/classical provider
+    // so any missing no-resolve on LAN_IP/Telegram_IP/Twitter_IP/Netflix_IP/Google_IP/Adult/China_IP triggers DNS.
     for (const [name, provider] of Object.entries(output['rule-providers'])) {
       output['rule-providers'][name] = {
         type: 'inline',
         behavior: provider.behavior,
         payload: provider.behavior === 'domain'
           ? ['+.audit.invalid']
-          : ['IP-CIDR,10.0.0.0/8']
+          : (provider.behavior === 'ipcidr' ? ['10.0.0.0/8'] : ['IP-CIDR,10.0.0.0/8'])
       };
     }
     output.rules = [...output.rules.filter(rule => !rule.startsWith('GEOIP,') && !rule.startsWith('MATCH,')), 'MATCH,REJECT'];
@@ -247,6 +249,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         'canva.cn': '127.0.0.1',
         'snssdk.com': '127.0.0.1',
         'doubao.com': '127.0.0.1',
+        'www.microsoft.com': '127.0.0.1',
         'china-audit.invalid': '127.0.0.1',
         'sub.china-audit.invalid': '127.0.0.1'
       },
@@ -263,26 +266,30 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = {
           type: 'file', behavior: provider.behavior, format: provider.format, path: provider.path
         };
-      } else if (name === 'Apple_Domain') {
+      } else if (name === 'Apple') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid'] };
-      } else if (name === 'China_Domain') {
+      } else if (name === 'China') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.china-audit.invalid'] };
       } else if (name === 'GitHub') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,githubcopilot.com', 'DOMAIN-SUFFIX,githubusercontent.com'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.githubcopilot.com', '+.githubusercontent.com'] };
       } else if (name === 'Microsoft') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,edgesuite.net'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.edgesuite.net', '+.microsoft.com', '+.copilot.com'] };
       } else if (name === 'Twitter') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,x.com'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.x.com'] };
+      } else if (name === 'Instagram') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.instagram.com', '+.cdninstagram.com'] };
       } else if (name === 'TikTok') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,tiktok.com', 'DOMAIN-SUFFIX,snssdk.com'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.tiktok.com', '+.snssdk.com'] };
       } else if (name === 'Netflix') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,netflix.com', 'DOMAIN-SUFFIX,nflxvideo.net', 'DOMAIN-SUFFIX,netflix.com.edgesuite.net'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.netflix.com', '+.nflxvideo.net', '+.netflix.com.edgesuite.net'] };
       } else if (name === 'Google') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,googleapis.com', 'DOMAIN-SUFFIX,google.com'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.googleapis.com', '+.google.com'] };
       } else {
         routeConfig['rule-providers'][name] = {
           type: 'inline', behavior: provider.behavior,
-          payload: provider.behavior === 'domain' ? ['+.audit.invalid'] : ['DOMAIN-SUFFIX,audit.invalid']
+          payload: provider.behavior === 'domain'
+            ? ['+.audit.invalid']
+            : (provider.behavior === 'ipcidr' ? ['198.51.100.0/24'] : ['DOMAIN-SUFFIX,audit.invalid'])
         };
       }
     }
@@ -343,6 +350,11 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://chatgpt-async-webps-prod-eastus.webpubsub.azure.com/', 'chatgpt-async-webps-prod-eastus.webpubsub.azure.com', 'SG', 'OpenAI WebPubSub DOMAIN-WILDCARD'],
       ['http://grok.x.com/', 'grok.x.com', 'SG', 'Grok x.com precedes Twitter'],
       ['http://x.com/', 'x.com', 'JP', 'Twitter x.com remains social media'],
+      ['http://instagram.com/', 'instagram.com', 'JP', 'Instagram domain routes to social media'],
+      ['http://instagr.am/', 'instagr.am', 'JP', 'Instagram shortlink instagr.am routes to social media'],
+      ['http://scontent.fbcdn.net/', 'scontent.fbcdn.net', 'JP', 'Instagram fbcdn media routes to social media'],
+      ['http://www.threads.net/', 'www.threads.net', 'JP', 'Threads .net routes to social media'],
+      ['http://www.threads.com/', 'www.threads.com', 'JP', 'Threads .com routes to social media'],
       ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via Netflix group'],
       ['http://netflix.com.edgesuite.net/', 'netflix.com.edgesuite.net', 'US', 'Netflix edgesuite domain is not hijacked by Microsoft'],
       [`http://snssdk.com:${directSink.port}/`, `snssdk.com:${directSink.port}`, 'DIRECT', 'ByteDance domestic snssdk.com routes DIRECT before TikTok'],
@@ -355,10 +367,20 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://jable.tv/', 'jable.tv', 'US', 'Adult.list routes to NSFW'],
       [`http://canva.cn:${directSink.port}/`, `canva.cn:${directSink.port}`, 'DIRECT', 'Canva China routes DIRECT'],
       ['http://canva.com/', 'canva.com', 'SG', 'Canva international routes to AI'],
-      ['http://apple-audit.invalid/', 'apple-audit.invalid', 'TW', 'Apple_Domain +. matches apex domain'],
-      ['http://sub.apple-audit.invalid/', 'sub.apple-audit.invalid', 'TW', 'Apple_Domain +. matches subdomain'],
-      [`http://china-audit.invalid:${directSink.port}/`, `china-audit.invalid:${directSink.port}`, 'DIRECT', 'China_Domain +. matches apex domain'],
-      [`http://sub.china-audit.invalid:${directSink.port}/`, `sub.china-audit.invalid:${directSink.port}`, 'DIRECT', 'China_Domain +. matches subdomain'],
+      ['http://apple-audit.invalid/', 'apple-audit.invalid', 'TW', 'Apple +. matches apex domain'],
+      ['http://sub.apple-audit.invalid/', 'sub.apple-audit.invalid', 'TW', 'Apple +. matches subdomain'],
+      [`http://china-audit.invalid:${directSink.port}/`, `china-audit.invalid:${directSink.port}`, 'DIRECT', 'China +. matches apex domain'],
+      [`http://sub.china-audit.invalid:${directSink.port}/`, `sub.china-audit.invalid:${directSink.port}`, 'DIRECT', 'China +. matches subdomain'],
+      ['http://copilot.microsoft.com/', 'copilot.microsoft.com', 'SG', 'Microsoft Copilot routes to AI before Microsoft'],
+      ['http://copilot.com/', 'copilot.com', 'SG', 'copilot.com routes to AI before Microsoft'],
+      [`http://www.microsoft.com:${directSink.port}/`, `www.microsoft.com:${directSink.port}`, 'DIRECT', 'General Microsoft host stays DIRECT'],
+      ['http://api2.cursor.sh/', 'api2.cursor.sh', 'SG', 'Cursor routes to AI'],
+      ['http://www.perplexity.ai/', 'www.perplexity.ai', 'SG', 'Perplexity routes to AI'],
+      ['http://openrouter.ai/', 'openrouter.ai', 'SG', 'OpenRouter routes to AI'],
+      ['http://poe.com/', 'poe.com', 'SG', 'Poe routes to AI'],
+      ['http://manus.im/', 'manus.im', 'SG', 'Manus routes to AI'],
+      ['http://facebook.com/', 'facebook.com', 'JP', 'Facebook routes to social media'],
+      ['http://www.fbsbx.com/', 'www.fbsbx.com', 'JP', 'Facebook fbsbx routes to social media'],
       ['http://x-aiplatform.googleapis.com.attacker.invalid/', 'x-aiplatform.googleapis.com.attacker.invalid', 'HK', 'Unmatched host falls back to default']
     ];
     for (const [url, host, expectedTag, desc] of routeCases) {

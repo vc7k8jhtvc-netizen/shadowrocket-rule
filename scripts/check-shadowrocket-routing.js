@@ -7,6 +7,7 @@ const path = require('path');
 const { activeLines, extractSection, listSectionNames, parseProxyGroups } = require('./lib/conf-parser');
 const { loadProxyGroups } = require('./lib/proxy-groups-loader');
 const { getShadowrocketNonAiRules, loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
+const { validateLocalShadowrocketRules } = require('./sync-shadowrocket-rules');
 
 const root = path.resolve(__dirname, '..');
 const routing = fs.readFileSync(path.join(root, 'Shadowrocket_Routing.conf'), 'utf8');
@@ -14,6 +15,8 @@ const groupSpec = loadProxyGroups({ root });
 const configuredGroups = groupSpec.groups;
 const pipeline = loadRoutingPipeline({ root });
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
+assert(!routing.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 URL must be absent');
+validateLocalShadowrocketRules({ root, pipeline });
 
 const sections = listSectionNames(routing);
 assert(JSON.stringify(sections) === JSON.stringify(['General', 'Proxy Group', 'Rule']),
@@ -164,6 +167,19 @@ for (const marker of requiredOrder) {
   assert(index !== -1, 'missing required rule: ' + marker);
   assert(index > previous, 'rule order regression near: ' + marker);
   previous = index;
+}
+
+for (const requiredRule of [
+  'DOMAIN-SUFFIX,instagr.am,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbcdn.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,threads.net,📱 社交媒体',
+  'DOMAIN-SUFFIX,threads.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,facebook.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体',
+  'IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve'
+]) {
+  assert(rules.includes(requiredRule), 'missing required inline routing rule: ' + requiredRule);
 }
 
 assert(!routing.includes('🐟 FINAL'), 'obsolete FINAL policy group must be absent');

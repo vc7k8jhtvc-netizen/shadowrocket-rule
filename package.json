@@ -1,6 +1,6 @@
 {
   "name": "shadowrocket-clash-config",
-  "version": "2.7.47",
+  "version": "2.8.0",
   "description": "Unified routing config for Shadowrocket & Clash Verge Rev, with dual-client parity and comprehensive validation",
   "homepage": "https://github.com/vc7k8jhtvc-netizen/shadowrocket-rule",
   "repository": {
@@ -16,11 +16,13 @@
     "test:edge": "node scripts/check-config-edge-cases.js",
     "test:external": "node scripts/check-external-dependencies.test.js",
     "test:upstream": "node scripts/check-upstream-updates.test.js",
-    "test": "node scripts/test-unit.js && node scripts/check-config-edge-cases.js && node scripts/check-external-dependencies.test.js && node scripts/check-upstream-updates.test.js && node scripts/check-validator-regressions.js",
+    "test:rules": "node scripts/sync-shadowrocket-rules.test.js",
+    "test": "node scripts/test-unit.js && node scripts/check-config-edge-cases.js && node scripts/check-external-dependencies.test.js && node scripts/check-upstream-updates.test.js && node scripts/sync-shadowrocket-rules.test.js && node scripts/check-validator-regressions.js",
     "sync": "node scripts/sync-all.js",
     "sync:ai": "node scripts/sync-ai-rules.js",
     "sync:groups": "node scripts/sync-proxy-groups.js",
     "sync:routing": "node scripts/sync-routing-pipeline.js",
+    "sync:rules": "node scripts/sync-shadowrocket-rules.js",
     "version:sync": "node scripts/sync-version.js",
     "version:check": "node scripts/check-version.js",
     "upstream:check": "node scripts/check-upstream-updates.js"

@@ -102,7 +102,7 @@ test('ai-rules-loader rejects shadowed and conflicting rules', () => {
 
 test('routing-pipeline-loader renders consistent non-AI rules for both clients', () => {
   const pipeline = loadRoutingPipeline({ root });
-  assert.strictEqual(pipeline.providers.length, 15);
+  assert.strictEqual(pipeline.providers.length, 19);
   const shadowRules = getShadowrocketNonAiRules(pipeline);
   const clashRules = getClashNonAiRules(pipeline);
   assert.ok(shadowRules.includes('GEOIP,CN,DIRECT'));
@@ -161,7 +161,7 @@ test('proxy-groups-loader validates cycles and regex filters', () => {
 test('routing-pipeline-loader enforces entry kinds, inline syntax, unused providers, and safe escaping', () => {
   assert.strictEqual(jsSingleQuote("a'b\\c\nd"), "'a\\'b\\\\c\\nd'");
   const pipeline = loadRoutingPipeline({ root });
-  assert.strictEqual(renderClashProviderBase(pipeline), `  const blackmatrix = '${pipeline.blackmatrixBase}';`);
+  assert.strictEqual(renderClashProviderBase(pipeline), `  const metaRules = '${pipeline.metaRulesBase}';`);
 
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pipeline-unit-'));
   try {
@@ -183,10 +183,18 @@ test('routing-pipeline-loader enforces entry kinds, inline syntax, unused provid
       .find(entry => entry.kind === 'domain-set');
     assert.ok(domainSetEntry, 'expected at least one domain-set entry in routing-pipeline.json');
     domainSetEntry.kind = 'rule-set';
-    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('mismatch.json', mismatchKind) }), /must use classical or self-text provider/);
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('mismatch.json', mismatchKind) }), /must use geoip or self-text provider/);
+
+    const badNoResolveDomainSet = JSON.parse(JSON.stringify(base));
+    badNoResolveDomainSet.preAi[0].entries[0].noResolve = true;
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-noresolve-domain.json', badNoResolveDomainSet) }), /must not set noResolve/);
+
+    const missingNoResolveGeoip = JSON.parse(JSON.stringify(base));
+    missingNoResolveGeoip.preAi[0].entries[1].noResolve = false;
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('missing-noresolve-geoip.json', missingNoResolveGeoip) }), /geoip rule-set entry must set noResolve/);
 
     const unused = JSON.parse(JSON.stringify(base));
-    unused.providers.push({ id: 'UnusedProvider', kind: 'blackmatrix-classical', source: 'UnusedProvider' });
+    unused.providers.push({ id: 'UnusedProvider', kind: 'metacubex-geosite', source: 'unused' });
     assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('unused.json', unused) }), /unused provider/);
 
     const badTerminal = JSON.parse(JSON.stringify(base));

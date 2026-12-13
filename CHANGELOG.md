@@ -2,6 +2,10 @@
 
 ## 2026-12-13
 
+- 内部版本升至 `v2.8.0`：
+  - **外部规则源迁移至 `MetaCubeX/meta-rules-dat`**：彻底移除已归档的 `blackmatrix7/ios_rule_script` 依赖。Clash 端改用原生二进制 `.mrs` 规则集（`domain` + `ipcidr` 共 18 个，搭配自维护 `Adult.list` 共 19 个）；Shadowrocket 端通过 `scripts/sync-shadowrocket-rules.js` 将上游列表确定性转换为 `DOMAIN-SET` / `RULE-SET` 存放于 `main` 分支 `rules/shadowrocket/`，并新增每周 GitHub Actions 自动同步工作流。
+  - **规则清理与分流补齐**：采用 MetaCubeX `netflix` 规则集天然剔除 `us-west-2.amazonaws.com` / `onetrust.com` / `cookielaw.org` 误伤及 TikTok 开发域名误入，并将中国大陆域名库扩展至 11 万+ 条；为 `📱 社交媒体` 补充 `instagr.am`、`fbcdn.net`、`fbcdn.com`、`threads.net`、`threads.com`、`facebook.com`、`fbsbx.com` 修复 Instagram / Threads / OAuth 登录分流割裂，并内联保留 `IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve`；`🤖 AI` 新增 Microsoft Copilot（`copilot.microsoft.com` / `copilot.com` / `copilot.cloud.microsoft`）及 Cursor、Perplexity、OpenRouter、Poe、Manus 专属域名。
+  - **上游监控与门禁基线升级**：在每日 `check-external-dependencies.js` 与每周 `check-upstream-updates.js` 中新增 `MetaCubeX/meta-rules-dat` 与 `Maasea/sgmodule` 的归档/停用状态检测，仓库归档时自动创建/更新固定提醒 Issue；Mihomo CI 校验基线升级至 `v1.19.35`，`check-sensitive-data.js` 改用整文件匹配优化扫描速度（`check:parallel` 耗时由约 45s 降至约 28s）。
 - 内部版本升至 `v2.7.47`：
   - **上游版本巡检**：新增每周 GitHub Actions 检测 Shadowrocket、Clash Verge Rev 与 Mihomo 上游版本；发现更新或基线偏高时安全创建/更新固定 Issue（纯文本代码块隔离发布说明、幂等防重复、支持手动关闭静默），基线跟进后自动关闭，无异常时保持静默。
   - **规则管线顺序与直连修复**：将 `Apple` / `Apple_Domain` / `Microsoft` 移至海外代理分组之后、`中国大陆` 之前（解决 `Microsoft` `edgesuite.net` 劫持 `Netflix` 及公共 CDN 规则误拦问题）；调换 `Apple_Domain` / `China_Domain` 至对应 classical 规则集之前以优先前缀树匹配；补充 `snssdk.com`、`bytedapm.com` 前置直连以阻止上游 `TikTok` 规则劫持字节国内服务，并新增 `doubao.com`、`volcengine.com`、`minimaxi.com` 国内 AI 直连。

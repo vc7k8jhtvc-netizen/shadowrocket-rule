@@ -167,7 +167,7 @@ async function manageUpstreamUpdateIssue(options = {}) {
   if (!dryRun) {
     await request(requestOptions, 'PATCH', apiUrl + '/repos/' + repository + '/issues/' + issue.number, { state: 'closed' });
     await request(requestOptions, 'POST', apiUrl + '/repos/' + repository + '/issues/' + issue.number + '/comments', {
-      body: '上游基线已与当前检测到的最新版本对齐，自动关闭本 Issue。'
+      body: '上游基线与受监控仓库状态均已恢复正常，自动关闭本 Issue。'
     });
   }
   logger.success('upstream update issue #' + issue.number + ' closed' + (dryRun ? ' (dry run)' : ''));

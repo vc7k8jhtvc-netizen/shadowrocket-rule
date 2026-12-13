@@ -1,0 +1,47 @@
+name: Sync Shadowrocket rules
+
+on:
+  schedule:
+    # Monday 11:15 Asia/Shanghai (03:15 UTC)
+    - cron: '15 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-shadowrocket-rules-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Sync Shadowrocket rules from MetaCubeX/meta-rules-dat
+        run: node scripts/sync-shadowrocket-rules.js
+      - name: Check for changed rule files
+        id: changes
+        run: |
+          if [ -n "$(git status --porcelain rules/shadowrocket)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run full verification suite
+        if: steps.changes.outputs.changed == 'true'
+        run: node scripts/run-checks.js --parallel
+      - name: Commit and push updated Shadowrocket rules
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add rules/shadowrocket
+          git commit -m 'chore(rules): sync Shadowrocket rules from MetaCubeX/meta-rules-dat'
+          git push
