@@ -15,13 +15,15 @@
     "test:unit": "node scripts/test-unit.js",
     "test:edge": "node scripts/check-config-edge-cases.js",
     "test:external": "node scripts/check-external-dependencies.test.js",
-    "test": "node scripts/test-unit.js && node scripts/check-config-edge-cases.js && node scripts/check-external-dependencies.test.js && node scripts/check-validator-regressions.js",
+    "test:upstream": "node scripts/check-upstream-updates.test.js",
+    "test": "node scripts/test-unit.js && node scripts/check-config-edge-cases.js && node scripts/check-external-dependencies.test.js && node scripts/check-upstream-updates.test.js && node scripts/check-validator-regressions.js",
     "sync": "node scripts/sync-all.js",
     "sync:ai": "node scripts/sync-ai-rules.js",
     "sync:groups": "node scripts/sync-proxy-groups.js",
     "sync:routing": "node scripts/sync-routing-pipeline.js",
     "version:sync": "node scripts/sync-version.js",
-    "version:check": "node scripts/check-version.js"
+    "version:check": "node scripts/check-version.js",
+    "upstream:check": "node scripts/check-upstream-updates.js"
   },
   "engines": {
     "node": ">=20.0.0"

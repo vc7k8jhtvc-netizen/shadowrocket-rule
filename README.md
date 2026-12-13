@@ -18,6 +18,7 @@
 3. 空地区节点池按 `REJECT` 失败关闭，避免跨区静默回退；全部 15 个外部规则集经 `🚀 默认代理` 拉取（若 `🇭🇰 香港` 空池触发 `REJECT`，先将 `🚀 默认代理` 切换至其他有节点的地区再刷新规则集）。
 
 - **客户端基线**：Clash Verge Rev `v2.5.10` 正式版（内置 Mihomo `v1.19.33`，与 CI 基线一致；Windows 覆盖安装前先完全退出客户端）。
+- **上游版本巡检**：GitHub Actions 每周一约 10:23（Asia/Shanghai）检测 Shadowrocket、Clash Verge Rev 与 Mihomo；发现更新会创建或更新固定 Issue，无更新时不打扰，基线跟进后自动关闭。
 
 ## 业务分组与默认出口
 

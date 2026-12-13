@@ -205,6 +205,7 @@ async function runSuite(eol, semaphore) {
         'scripts/test-unit.js',
         'scripts/check-routing-hardening.js',
         'scripts/check-external-dependencies.test.js',
+        'scripts/check-upstream-updates.test.js',
         'scripts/check-mihomo-runtime.js'
       ]) assert(plan.includes(marker), `${label}: check-plan.js lost required task: ${marker}`);
     } finally {

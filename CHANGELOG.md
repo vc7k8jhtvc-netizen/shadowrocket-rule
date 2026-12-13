@@ -3,6 +3,7 @@
 ## 2026-12-13
 
 - 内部版本升至 `v2.7.47`：
+  - **上游版本巡检**：新增每周 GitHub Actions 检测 Shadowrocket、Clash Verge Rev 与 Mihomo 上游版本；发现更新时创建/更新固定 Issue，基线跟进后自动关闭，无更新时保持静默。
   - **规则管线顺序与直连修复**：将 `Apple` / `Apple_Domain` / `Microsoft` 移至海外代理分组之后、`中国大陆` 之前（解决 `Microsoft` `edgesuite.net` 劫持 `Netflix` 及公共 CDN 规则误拦问题）；调换 `Apple_Domain` / `China_Domain` 至对应 classical 规则集之前以优先前缀树匹配；补充 `snssdk.com`、`bytedapm.com` 前置直连以阻止上游 `TikTok` 规则劫持字节国内服务，并新增 `doubao.com`、`volcengine.com`、`minimaxi.com` 国内 AI 直连。
   - **策略组默认出口与 AI 规则补齐**：`📱 社交媒体` 默认出口调整为 `🇸🇬 新加坡`（避开香港地区 TikTok 限制），`🤖 AI` 候选顺序将 `🇭🇰 香港` 延后；新增 OpenAI 专属 `openai-api.arkoselabs.com` 与 GitHub Copilot（`githubcopilot.com`、`copilot-proxy.githubusercontent.com`）至 `🤖 AI`（置于 `GitHub` 规则集之前）。
 - 内部版本升至 `v2.7.46`：

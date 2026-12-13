@@ -1,0 +1,79 @@
+name: Check upstream client updates
+
+on:
+  schedule:
+    # Monday 10:23 Asia/Shanghai (02:23 UTC)
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-upstream-updates.yml'
+      - 'scripts/check-upstream-updates.js'
+      - 'scripts/check-upstream-updates.test.js'
+      - 'scripts/manage-upstream-update-issue.js'
+      - 'scripts/lib/logger.js'
+      - 'scripts/lib/project-config.js'
+      - 'config.json'
+      - 'package.json'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-upstream-updates.yml'
+      - 'scripts/check-upstream-updates.js'
+      - 'scripts/check-upstream-updates.test.js'
+      - 'scripts/manage-upstream-update-issue.js'
+      - 'scripts/lib/logger.js'
+      - 'scripts/lib/project-config.js'
+      - 'config.json'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  validate-checker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Run upstream checker offline regressions
+        run: node scripts/check-upstream-updates.test.js
+
+  detect:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: validate-checker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Detect upstream versions
+        id: detect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/check-upstream-updates.js
+          --output "$RUNNER_TEMP/upstream-update-report.json"
+          --summary "$GITHUB_STEP_SUMMARY"
+          --github-output "$GITHUB_OUTPUT"
+      - name: Create, update, or close upstream issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: >-
+          node scripts/manage-upstream-update-issue.js
+          --report "$RUNNER_TEMP/upstream-update-report.json"

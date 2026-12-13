@@ -44,6 +44,7 @@ const TASKS = Object.freeze({
   hardening: nodeTask('hardening', 'Routing hardening', 'scripts/check-routing-hardening.js'),
   regressions: nodeTask('validator-regressions', 'Validator regressions', 'scripts/check-validator-regressions.js'),
   externalRegressions: nodeTask('external-regressions', 'External dependency regressions', 'scripts/check-external-dependencies.test.js'),
+  upstreamRegressions: nodeTask('upstream-regressions', 'Upstream update regressions', 'scripts/check-upstream-updates.test.js'),
   version: nodeTask('version', 'Version consistency', 'scripts/check-version.js'),
   mihomoRuntime: nodeTask('mihomo-runtime', 'Mihomo runtime', 'scripts/check-mihomo-runtime.js')
 });
@@ -74,6 +75,7 @@ const PROFILES = Object.freeze({
     TASKS.hardening,
     TASKS.regressions,
     TASKS.externalRegressions,
+    TASKS.upstreamRegressions,
     TASKS.version
   ])
 });

@@ -10,10 +10,12 @@
 |---|---|---:|---:|
 | `npm run sync` | 同步版本元数据、AI 规则、策略组与路由管线 | 否 | 否 |
 | `npm run check:quick` | 并发语法检查、同步校验、单元测试与核心路由门禁（约 2s） | 否 | 否 |
-| `npm run check:parallel` | 全量静态、敏感信息、外部依赖离线与 LF/CRLF 双换行回归（约 15s） | 否 | 可选 |
+| `npm run check:parallel` | 全量静态、敏感信息、外部依赖与上游检测离线回归、LF/CRLF 双换行回归（约 15s） | 否 | 可选 |
 | `npm run check` | 与 `check:parallel` 相同的串行执行模式 | 否 | 可选 |
-| `npm test` | 单元测试、边界回归、外部依赖离线回归与双换行负例套件 | 否 | 否 |
+| `npm test` | 单元测试、边界回归、外部依赖与上游检测离线回归、双换行负例套件 | 否 | 否 |
 | `npm run test:external` | 仅运行外部依赖巡检器离线回归 | 否 | 否 |
+| `npm run test:upstream` | 仅运行上游版本检测器与 Issue 管理离线回归 | 否 | 否 |
+| `npm run upstream:check` | 手工检测 Shadowrocket、Clash Verge Rev 与 Mihomo 上游版本 | 是 | 否 |
 | `node scripts/check-external-dependencies.js` | 手工巡检真实上游（Maasea / Blackmatrix / Adult.list） | 是 | 否 |
 
 ### 可选环境变量
@@ -24,11 +26,13 @@ $env:MIHOMO_BIN = "C:\path\to\mihomo.exe"          # 启用 Mihomo 内核加载�
 $env:WESTDATA_CONFIG = "C:\private\WestData.conf" # 校验本地私人订阅契约
 $env:MIHOMO_CONFIG_OUTPUT = "$env:TEMP\clash.json" # 导出生成后的 Clash 配置便于调试
 $env:DEBUG = "1"                                   # 启用 Logger 详细调试日志
+$env:GITHUB_TOKEN = "github_pat_xxx"          # 手工运行上游检测时提高 GitHub Releases API 配额
 ```
 
 ```bash
 # bash / zsh
 MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm run check:parallel
+GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 ```
 
 ## 文件职责与单一数据源（SSOT）
@@ -43,7 +47,7 @@ MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm ru
 | `YouTube.Enhance.Shadowrocket.sgmodule` | Shadowrocket 专属 YouTube 增强模块 |
 | `Shadowrocket_Routing.conf` / `Clash_Verge_Rev_Script.js` | 由上述数据源同步生成的双端配置（禁止直接手改生成区块） |
 
-`scripts/run-checks.js` 是本地与 CI 门禁的统一入口，任务清单由 `scripts/lib/check-plan.js` 集中注册；`scripts/lib/` 提供了 `project-config`、`proxy-groups-loader`、`ai-rules-loader`、`routing-pipeline-loader`、`clash-sandbox`、`block-sync`、`conf-parser`、`domain-format-validator`、`ai-routing-checker`、`shared-saas-checker`、`subscription-dependency-checker` 与 `logger` 等共享模块。
+`scripts/run-checks.js` 是本地与 CI 门禁的统一入口，任务清单由 `scripts/lib/check-plan.js` 集中注册；`scripts/lib/` 提供了 `project-config`、`proxy-groups-loader`、`ai-rules-loader`、`routing-pipeline-loader`、`clash-sandbox`、`block-sync`、`conf-parser`、`domain-format-validator`、`ai-routing-checker`、`shared-saas-checker`、`subscription-dependency-checker` 与 `logger` 等共享模块。 上游版本巡检由 `scripts/check-upstream-updates.js` 读取 `config.json` 基线，`scripts/manage-upstream-update-issue.js` 负责固定 Issue 的创建、更新与自动关闭；两者均不使用第三方依赖。
 
 ## 修改与发布流程
 
@@ -61,6 +65,7 @@ MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm ru
 2. **修改策略组**：编辑 `rules/proxy-groups.json`，运行 `npm run sync:groups && npm run check:quick`。
 3. **修改非 AI 规则或上游规则集**：编辑 `rules/routing-pipeline.json`，运行 `npm run sync:routing && npm run check:quick`。
 4. **发布新版本或更新 Mihomo 基线**：只修改 `config.json`（`scriptVersion` 或 `mihomoVersion`/`mihomoChecksum`/`mihomoDownloadUrl`），运行 `npm run version:sync`，在 `CHANGELOG.md` 顶部补充版本段（含 ``内部版本升至 `vX.Y.Z` ``），最后运行 `npm run check:parallel && npm test`。
+5. **跟进上游客户端基线**：运行 `npm run upstream:check`；确认上游更新后，更新 `config.json` 中 `shadowrocketMinVersion`、`clashVergeRevMinVersion` 或 `mihomoVersion` 及相关 Mihomo 元数据，同步 `README.md` 客户端基线、`CHANGELOG.md`，最后运行 `npm run version:sync && npm run check:parallel && npm test`。自动化检测只创建/更新 Issue，不自动改配置。
 
 ## 维护红线
 
@@ -68,6 +73,7 @@ MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm ru
 - **策略与规则红线**：不得重新引入通用 Advertising 黑名单、`Custom.list`、`OpenAI_Voice` 或 `📺 Apple TV`；不得将共享 SaaS / Google 公共主机（WorkOS、Intercom、Stripe、Cloudflare、Auth0、Statsig、`www.googleapis.com`、`accounts.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等）全局归入 `🤖 AI`；个人 AI 中转仅限 `a6api.vip` / `a6api.com`；AI 规则禁止使用 `DOMAIN-KEYWORD` 与裸 TLD 通配（如 `*.com`）。
 - **Clash 扩展脚本契约**：继承订阅 DNS / hosts / IPv6，递归保留被引用依赖（`dialer-proxy`、`empty-fallback`、Provider、`ntp`、`listeners`、`tunnels`、DNS `#策略组` / `#RULES` / `rule-set:`），校验失败不部分改写输入；不强制改写应用层 `mode`；空地区节点池按 `REJECT` 失败关闭；`GEOIP,CN,DIRECT` 前的所有古典规则集统一附加 `no-resolve`，`GEOIP` 本身不加 `no-resolve`。
 - **YouTube 模块契约**：MITM 仅限 `*.googlevideo.com` 与 `youtubei.googleapis.com`，UDP 拒绝规则仅匹配上述两域，脚本路径必须跟随 `Maasea/sgmodule/master`（禁止锁死 40 位 commit SHA），不含 CA 材料。
+- **上游版本巡检**：定时检测仅报告版本变化、发布链接与建议，不自动修改 `config.json`；版本号变化不等于兼容性已确认，必须结合发布说明、项目同步结果与自动化检查人工判断是否跟随。
 - **验证标准**：变更以本地与 CI 自动化检查及测试（`npm run check:parallel`、`npm test`）通过为准，不再要求额外设备端实机核验。
 
 ## 常见报错速查
@@ -79,4 +85,7 @@ MIHOMO_BIN=/path/to/mihomo WESTDATA_CONFIG=/path/to/WestData.conf DEBUG=1 npm ru
 | `version mismatch` / `version consistency` | `config.json` 与派生文件或 `README.md` / `CHANGELOG.md` 不一致；运行 `npm run version:sync` 并补齐 `CHANGELOG.md` 顶部版本段 |
 | `MIHOMO_BIN is not executable` | 仅在设置 `MIHOMO_BIN` 时触发；日常静态校验无需设置该变量 |
 | `sensitive-data` 检查失败 | 检测到凭据、私人链接或非空 CA 字段；移除真实凭据（测试占位符仅限 `test-only`） |
+| `GitHub API rate limit` / `HTTP 403` | 手工运行上游检测时 GitHub Releases API 未认证或配额耗尽；设置 `GITHUB_TOKEN`/`GH_TOKEN` 后重试，CI 已自动使用内置 Token |
+| `App Store lookup returned no app record` | Shadowrocket App Store Lookup 未返回应用记录；检查 `scripts/check-upstream-updates.js` 中的 App Store ID 与 storefront |
+| `upstream updates detected` | 检测到新版本但未自动修改基线；按 Issue 中的发布链接和跟进步骤评估，不要直接盲升版本 |
 | 工作区出现大量换行 diff | `.gitattributes` 强制 LF；运行 `git checkout HEAD -- .` 重新检出 |
