@@ -87,6 +87,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
   const sinks = [];
   let logs = '';
   try {
+    const listenerPort = await freePort();
     const fixtureNode = { name: 'Hong Kong | Dependency', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' };
     const dependencyInput = {
       mode: 'rule',
@@ -106,8 +107,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         },
         'fake-ip-filter': ['rule-set:SubscriptionDomain']
       },
-      // Mihomo resolves ntp dialer-proxy, tunnel exits and sub-rules at load time; the script must keep them loadable.
+      // Mihomo resolves ntp dialer-proxy, listeners, tunnel exits and sub-rules at load time; the script must keep them loadable.
       ntp: { enable: true, server: 'time.apple.com', port: 123, 'dialer-proxy': 'Transport' },
+      listeners: [{ name: 'audit-socks', type: 'socks', port: listenerPort, proxy: 'Transport' }],
       tunnels: [{ network: ['tcp'], address: '127.0.0.1:1', target: 'audit.invalid:80', proxy: 'Transport' }],
       'sub-rules': { Orphan: ['MATCH,DnsExit'] },
       'rule-providers': {
@@ -241,7 +243,11 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     const routeProxyPort = await freePort();
     const routeConfig = ctx.main({
       mode: 'rule',
-      hosts: { 'canva.cn': '127.0.0.1' },
+      hosts: {
+        'canva.cn': '127.0.0.1',
+        'china-audit.invalid': '127.0.0.1',
+        'sub.china-audit.invalid': '127.0.0.1'
+      },
       proxies: [
         { name: 'Hong Kong | HK-Sink', type: 'http', server: '127.0.0.1', port: hkSink.port },
         { name: 'Taiwan | TW-Sink', type: 'http', server: '127.0.0.1', port: twSink.port },
@@ -255,6 +261,10 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = {
           type: 'file', behavior: provider.behavior, format: provider.format, path: provider.path
         };
+      } else if (name === 'Apple_Domain') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid'] };
+      } else if (name === 'China_Domain') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.china-audit.invalid'] };
       } else if (name === 'Twitter') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,x.com'] };
       } else if (name === 'Netflix') {
@@ -300,6 +310,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
 
     // Pin distinct regions on non-AI groups so each policy decision produces a distinct tag.
     for (const [groupName, target] of [
+      ['🍎 Apple', '🏝️ 台湾'],
       ['💻 开发工具', '🏝️ 台湾'],
       ['🎬 Netflix', '🇺🇸 美国'],
       ['🔎 Google', '🇯🇵 日本'],
@@ -328,6 +339,10 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://jable.tv/', 'jable.tv', 'US', 'Adult.list routes to NSFW'],
       [`http://canva.cn:${directSink.port}/`, `canva.cn:${directSink.port}`, 'DIRECT', 'Canva China routes DIRECT'],
       ['http://canva.com/', 'canva.com', 'SG', 'Canva international routes to AI'],
+      ['http://apple-audit.invalid/', 'apple-audit.invalid', 'TW', 'Apple_Domain +. matches apex domain'],
+      ['http://sub.apple-audit.invalid/', 'sub.apple-audit.invalid', 'TW', 'Apple_Domain +. matches subdomain'],
+      [`http://china-audit.invalid:${directSink.port}/`, `china-audit.invalid:${directSink.port}`, 'DIRECT', 'China_Domain +. matches apex domain'],
+      [`http://sub.china-audit.invalid:${directSink.port}/`, `sub.china-audit.invalid:${directSink.port}`, 'DIRECT', 'China_Domain +. matches subdomain'],
       ['http://x-aiplatform.googleapis.com.attacker.invalid/', 'x-aiplatform.googleapis.com.attacker.invalid', 'HK', 'Unmatched host falls back to default']
     ];
     for (const [url, host, expectedTag, desc] of routeCases) {
@@ -339,8 +354,25 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     logger.error(logs);
     throw error;
   } finally {
+    const stopProcess = async (proc, timeoutMs = 5000) => {
+      if (!proc || proc.exitCode !== null) return;
+      const exited = once(proc, 'exit');
+      proc.kill('SIGTERM');
+      let timer;
+      const timedOut = await Promise.race([
+        exited.then(() => false),
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve(true), timeoutMs);
+        })
+      ]);
+      clearTimeout(timer);
+      if (timedOut && proc.exitCode === null) {
+        proc.kill('SIGKILL');
+        await exited;
+      }
+    };
     for (const proc of [child, routeChild]) {
-      if (proc && proc.exitCode === null) { const stopped = once(proc, 'exit'); proc.kill('SIGTERM'); await stopped; }
+      await stopProcess(proc);
     }
     for (const server of sinks) {
       await new Promise(resolve => server.close(resolve));

@@ -6,6 +6,7 @@ const path = require('path');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
 const SEMVER = /^v\d+\.\d+\.\d+$/;
+const PLAIN_SEMVER = /^\d+\.\d+\.\d+$/;
 
 function loadProjectConfig(root = DEFAULT_ROOT) {
   const filePath = path.join(root, 'config.json');
@@ -27,9 +28,12 @@ function loadProjectConfig(root = DEFAULT_ROOT) {
   if (typeof data.mihomoChecksum !== 'string' || !/^[0-9a-f]{64}$/i.test(data.mihomoChecksum)) {
     throw new Error('config.json mihomoChecksum must be a SHA-256 hex digest');
   }
-  for (const key of ['mihomoDownloadUrl', 'shadowrocketMinVersion', 'clashVergeRevMinVersion', 'nodeMinVersion']) {
-    if (typeof data[key] !== 'string' || !data[key].trim()) {
-      throw new Error('config.json missing ' + key);
+  if (typeof data.mihomoDownloadUrl !== 'string' || !data.mihomoDownloadUrl.trim()) {
+    throw new Error('config.json missing mihomoDownloadUrl');
+  }
+  for (const key of ['shadowrocketMinVersion', 'clashVergeRevMinVersion', 'nodeMinVersion']) {
+    if (typeof data[key] !== 'string' || !PLAIN_SEMVER.test(data[key])) {
+      throw new Error('config.json ' + key + ' must use MAJOR.MINOR.PATCH');
     }
   }
   return { ...data, filePath };

@@ -60,11 +60,15 @@ function main() {
   }
 
   const outputs = new Map();
+  const changedFiles = new Set();
   const drifted = [];
   for (const target of targets) {
-    const current = outputs.has(target.file) ? outputs.get(target.file) : fs.readFileSync(path.join(root, target.file), 'utf8');
-    const next = renderTarget(target, current);
-    if (next !== current) drifted.push(target.label);
+    const raw = outputs.has(target.file) ? outputs.get(target.file) : fs.readFileSync(path.join(root, target.file), 'utf8').replace(/\r\n/g, '\n');
+    const next = renderTarget(target, raw);
+    if (next !== raw) {
+      drifted.push(target.label);
+      changedFiles.add(target.file);
+    }
     outputs.set(target.file, next);
   }
 
@@ -76,7 +80,9 @@ function main() {
     return;
   }
 
-  for (const [relative, output] of outputs) fs.writeFileSync(path.join(root, relative), output, 'utf8');
+  for (const relative of changedFiles) {
+    fs.writeFileSync(path.join(root, relative), outputs.get(relative), 'utf8');
+  }
   if (drifted.length) logger.success('synchronized version metadata from config.json (' + version + ')');
   else logger.info('version metadata already up to date (' + version + ')');
 }

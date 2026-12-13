@@ -21,8 +21,8 @@ function listRepoFiles(dir) {
       .filter(Boolean);
     return [...new Set([...tracked, ...untracked])];
   } catch {
-    const ignoredNames = new Set(['.git', 'node_modules', 'private', '.private']);
-    const ignoredFilePattern = /^(?:Shadowrocket_Generated\.conf|westdata.*\.conf|.*\.(?:local|private)\.conf|\.env(?:\.(?!example$).*)?)$/i;
+    const ignoredNames = new Set(['.git', 'node_modules', 'private', '.private', 'coverage', '.idea', '.vscode']);
+    const ignoredFilePattern = /^(?:Shadowrocket_Generated\.conf|westdata.*\.conf|.*\.(?:local|private)\.conf|\.env(?:\.(?!example$).*)?|\.DS_Store|Thumbs\.db|.*\.log)$/i;
     const walked = [];
     const walk = current => {
       for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
@@ -54,7 +54,7 @@ const patterns = [
   ['UUID credential', /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/i],
   ['authorization header', /\bAuthorization\s*:\s*(?:Bearer|Basic)\s+[A-Za-z0-9+/_=.-]{8,}/i],
   ['credential assignment', /\b(?:password|passwd|secret|token|api[_-]?key|psk|private[_-]?key|auth[_-]?str)\s*[:=]\s*["']?[^\s"',}]{6,}/i]
-];
+].map(([label, pattern]) => [label, new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g')]);
 
 // Exempt the matched placeholder value, never an entire line or a real token.
 const placeholder = /^(?:test-only|placeholder|changeme|YOUR_[A-Z0-9_]+|<[^<>\r\n]+>)$/;
@@ -101,7 +101,8 @@ for (const file of files) {
       }
     }
     for (const [label, pattern] of patterns) {
-      const matches = lines[i].matchAll(new RegExp(pattern.source, pattern.flags + 'g'));
+      pattern.lastIndex = 0;
+      const matches = lines[i].matchAll(pattern);
       if ([...matches].some(match => !allowMatch(label, match[0]))) findings.push({ file, line: i + 1, label });
     }
   }

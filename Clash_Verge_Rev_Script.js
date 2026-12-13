@@ -42,13 +42,19 @@ function privateName(prefix, used) {
   return name;
 }
 
-// 统一路径分隔符、折叠多余斜杠、去除前导 ./ 并转小写，防止在 Windows NTFS 不区分大小写文件系统下发生缓存路径碰撞
+// 统一路径分隔符、折叠多余斜杠、解析 . / .. 片段并转小写，防止在 Windows NTFS 不区分大小写文件系统下发生缓存路径碰撞
 function normalizeRulePath(filePath) {
-  return filePath
-    .replace(/\\/g, '/')
-    .replace(/\/+/g, '/')
-    .replace(/^(?:\.\/)+/, '')
-    .toLowerCase();
+  const segments = [];
+  for (const part of filePath.replace(/\\/g, '/').split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (segments.length > 0 && segments[segments.length - 1] !== '..') segments.pop();
+      else segments.push('..');
+      continue;
+    }
+    segments.push(part);
+  }
+  return segments.join('/').toLowerCase();
 }
 
 // 判断是否为常见 DNS 域名/规则匹配前缀或模式，用于在混合 nameserver-policy 键中识别 rule-set 列表的结束边界
@@ -118,15 +124,20 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
   };
 
   // 保留节点/配置对象上的链式代理（dialer-proxy）依赖
-  const preserveDialer = proxy => proxy && typeof proxy === 'object' && proxy['dialer-proxy']
+  const preserveDialer = proxy => proxy && typeof proxy === 'object' && !Array.isArray(proxy) && proxy['dialer-proxy'] != null
     ? { ...proxy, 'dialer-proxy': preservePolicy(proxy['dialer-proxy']) } : proxy;
 
   // 保留 provider 下载通道（proxy）、全局覆写（override）及内联 payload 中的 dialer-proxy 依赖
   const preserveDownload = provider => {
-    if (!provider || typeof provider !== 'object') throw new Error('订阅依赖 Provider 格式无效。');
+    if (!provider || typeof provider !== 'object' || Array.isArray(provider)) throw new Error('订阅依赖 Provider 格式无效。');
     const retained = { ...provider };
-    if (provider.proxy) retained.proxy = preservePolicy(provider.proxy);
-    if (provider.override) retained.override = preserveDialer(provider.override);
+    if (provider.proxy != null) retained.proxy = preservePolicy(provider.proxy);
+    if (provider.override != null) {
+      if (typeof provider.override !== 'object' || Array.isArray(provider.override)) {
+        throw new Error('订阅依赖 Provider 格式无效。');
+      }
+      retained.override = preserveDialer(provider.override);
+    }
     if (Array.isArray(provider.payload)) retained.payload = provider.payload.map(preserveDialer);
     return retained;
   };
@@ -274,7 +285,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
   const listeners = config.listeners == null ? undefined : (() => {
     if (!Array.isArray(config.listeners)) throw new Error('订阅 listeners 格式无效，已停止生成配置。');
     return config.listeners.map(listener => {
-      if (!listener || typeof listener !== 'object') throw new Error('订阅 listeners 格式无效，已停止生成配置。');
+      if (!listener || typeof listener !== 'object' || Array.isArray(listener)) throw new Error('订阅 listeners 格式无效，已停止生成配置。');
       if (listener.rule != null) throw new Error('订阅 listeners 引用了 sub-rules，脚本重建规则后无法保留，已停止生成配置。');
       return listener.proxy == null ? listener : { ...listener, proxy: preservePolicy(listener.proxy) };
     });
@@ -290,7 +301,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
         parts[3] = preservePolicy(parts[3].trim());
         return parts.join(',');
       }
-      if (!tunnel || typeof tunnel !== 'object') throw new Error('订阅 tunnels 格式无效，已停止生成配置。');
+      if (!tunnel || typeof tunnel !== 'object' || Array.isArray(tunnel)) throw new Error('订阅 tunnels 格式无效，已停止生成配置。');
       return tunnel.proxy == null ? tunnel : { ...tunnel, proxy: preservePolicy(tunnel.proxy) };
     });
   })();

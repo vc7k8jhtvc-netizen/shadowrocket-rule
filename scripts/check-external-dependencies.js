@@ -3,22 +3,28 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { execFileSync } = require('child_process');
 const Logger = require('./lib/logger');
+const { loadClashScript, testNode } = require('./lib/clash-sandbox');
 const { activeLines } = require('./lib/conf-parser');
+const { loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const YOUTUBE_PREFIX = 'https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/';
-const BLACKMATRIX_PREFIX = 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/';
-const SELF_PREFIX = 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/';
 const RETRY_COUNT = 3;
 const REQUEST_TIMEOUT_MS = 30000;
 const DEFAULT_CONCURRENCY = 5;
 const MIN_BYTES = 16;
 const MIN_YOUTUBE_BYTES = 512;
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+}
+
+function ensureTrailingSlash(value) {
+  return value.endsWith('/') ? value : value + '/';
+}
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -28,10 +34,12 @@ function unique(values) {
   return [...new Set(values)].sort();
 }
 
-function extractDependencies(root, modulePath) {
+function extractDependencies(root, modulePath, pipeline = loadRoutingPipeline({ root })) {
   const routingPath = path.join(root, 'Shadowrocket_Routing.conf');
   const moduleSource = fs.readFileSync(modulePath, 'utf8');
   const routingSource = fs.readFileSync(routingPath, 'utf8');
+  const blackmatrixPrefix = ensureTrailingSlash(pipeline.blackmatrixBase);
+  const selfPrefix = ensureTrailingSlash(pipeline.selfRawBase);
 
   const youtubeUrls = unique([...moduleSource.matchAll(/script-path=(https:\/\/raw\.githubusercontent\.com\/[^,\s]+)/g)].map(match => match[1]));
   assert(youtubeUrls.length > 0, 'no YouTube external script-path URLs found');
@@ -39,30 +47,26 @@ function extractDependencies(root, modulePath) {
     assert(url.startsWith(YOUTUBE_PREFIX), 'unexpected YouTube script URL: ' + url);
   }
 
-  const shadowrocketUrls = unique([...routingSource.matchAll(/https:\/\/raw\.githubusercontent\.com\/blackmatrix7\/ios_rule_script\/master\/rule\/[^,\s]+/g)].map(match => match[0]));
+  const blackmatrixPattern = new RegExp(escapeRegExp(blackmatrixPrefix) + '[^,\\s]+', 'g');
+  const shadowrocketUrls = unique([...routingSource.matchAll(blackmatrixPattern)].map(match => match[0]));
   assert(shadowrocketUrls.length > 0, 'no Shadowrocket Blackmatrix rule URLs found');
 
-  const selfUrls = unique([...routingSource.matchAll(/https:\/\/raw\.githubusercontent\.com\/vc7k8jhtvc-netizen\/shadowrocket-rule\/main\/[^,\s]+/g)].map(match => match[0]));
+  const selfPattern = new RegExp(escapeRegExp(selfPrefix) + '[^,\\s]+', 'g');
+  const selfUrls = unique([...routingSource.matchAll(selfPattern)].map(match => match[0]));
   assert(selfUrls.length > 0, 'no self-hosted Shadowrocket rule URLs found');
 
   return { youtubeUrls, shadowrocketUrls, selfUrls, routingPath };
 }
 
-function generatedClashDependencies(root, tempDir) {
-  const scriptPath = path.join(root, 'Clash_Verge_Rev_Script.js');
-  const checkerPath = path.join(root, 'scripts', 'check-clash-script.js');
-  const outputPath = path.join(tempDir, 'clash.json');
-  execFileSync(process.execPath, [checkerPath, scriptPath], {
-    cwd: root,
-    env: { ...process.env, MIHOMO_CONFIG_OUTPUT: outputPath },
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
-
-  const config = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
+function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root })) {
+  const blackmatrixPrefix = ensureTrailingSlash(pipeline.blackmatrixBase);
+  const selfPrefix = ensureTrailingSlash(pipeline.selfRawBase);
+  const { main } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
+  const config = main({ proxies: [testNode('Hong Kong | HK-01')] });
   const specs = [];
   for (const provider of Object.values(config['rule-providers'] || {})) {
     if (typeof provider.url !== 'string') continue;
-    if (provider.url.startsWith(BLACKMATRIX_PREFIX) || provider.url.startsWith(SELF_PREFIX)) {
+    if (provider.url.startsWith(blackmatrixPrefix) || provider.url.startsWith(selfPrefix)) {
       specs.push((provider.behavior || 'unknown') + ':' + (provider.format || 'yaml') + '\t' + provider.url);
     }
   }
@@ -182,53 +186,70 @@ async function checkExternalDependencies(options = {}) {
   const summaryFile = options.summaryFile !== undefined ? options.summaryFile : process.env.GITHUB_STEP_SUMMARY;
   assert(typeof fetchImpl === 'function', 'Node.js fetch is unavailable');
 
-  for (const required of [modulePath, path.join(root, 'Shadowrocket_Routing.conf'), path.join(root, 'Clash_Verge_Rev_Script.js'), path.join(root, 'scripts', 'check-clash-script.js')]) {
+  for (const required of [modulePath, path.join(root, 'Shadowrocket_Routing.conf'), path.join(root, 'Clash_Verge_Rev_Script.js'), path.join(root, 'rules', 'routing-pipeline.json')]) {
     assert(fs.existsSync(required) && fs.statSync(required).isFile(), 'required file not found: ' + required);
   }
 
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'external-deps-'));
-  try {
-    const { youtubeUrls, shadowrocketUrls, selfUrls } = extractDependencies(root, modulePath);
-    const clashSpecs = generatedClashDependencies(root, tempDir);
-    const jobs = [
-      ...youtubeUrls.map(url => ({ kind: 'youtube', url })),
-      ...shadowrocketUrls.map(url => ({ kind: 'shadowrocket', url })),
-      ...selfUrls.map(url => ({ kind: 'self-list', url })),
-      ...clashSpecs.map(spec => {
-        const tab = spec.indexOf('\t');
-        return { kind: 'clash:' + spec.slice(0, tab), url: spec.slice(tab + 1) };
-      })
-    ];
+  const pipeline = loadRoutingPipeline({ root });
+  const { youtubeUrls, shadowrocketUrls, selfUrls } = extractDependencies(root, modulePath, pipeline);
+  const clashSpecs = generatedClashDependencies(root, pipeline);
+  const rawJobs = [
+    ...youtubeUrls.map(url => ({ kind: 'youtube', url })),
+    ...shadowrocketUrls.map(url => ({ kind: 'shadowrocket', url })),
+    ...selfUrls.map(url => ({ kind: 'self-list', url })),
+    ...clashSpecs.map(spec => {
+      const tab = spec.indexOf('\t');
+      return { kind: 'clash:' + spec.slice(0, tab), url: spec.slice(tab + 1) };
+    })
+  ];
 
-    const records = await runWithConcurrency(jobs, concurrency, async job => {
-      logger.info('Checking [' + job.kind + '] ' + job.url);
-      try {
-        const text = await fetchWithRetry(job.url, fetchImpl);
-        try {
-          validateDependency(job.kind, job.url, text);
-        } catch (error) {
-          throw new Error('validation failed for ' + job.url + ': ' + error.message);
-        }
-        const bytes = Buffer.byteLength(text, 'utf8');
-        const sha256 = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
-        logger.success('OK: bytes=' + bytes + ' sha256=' + sha256 + ' (' + job.url + ')');
-        return { kind: job.kind, url: job.url, bytes, sha256, ok: true };
-      } catch (error) {
-        return { kind: job.kind, url: job.url, ok: false, error: error && error.message ? error.message : String(error) };
-      }
-    });
-
-    writeStepSummary(summaryFile, records);
-    const failed = records.filter(record => !record.ok);
-    if (failed.length) {
-      throw new Error(failed[0].error);
-    }
-
-    logger.success('Maasea, Blackmatrix and self-hosted live dependencies are reachable and structurally valid (' + records.length + ' sources)');
-    return records.length;
-  } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+  // Deduplicate repeated URLs across clients (e.g. Adult.list) so each URL is fetched once.
+  const jobsByUrl = new Map();
+  for (const job of rawJobs) {
+    if (!jobsByUrl.has(job.url)) jobsByUrl.set(job.url, { url: job.url, kinds: [] });
+    const entry = jobsByUrl.get(job.url);
+    if (!entry.kinds.includes(job.kind)) entry.kinds.push(job.kind);
   }
+  const uniqueJobs = [...jobsByUrl.values()];
+
+  const records = (await runWithConcurrency(uniqueJobs, concurrency, async job => {
+    const kindLabel = job.kinds.join('+');
+    logger.info('Checking [' + kindLabel + '] ' + job.url);
+    try {
+      const text = await fetchWithRetry(job.url, fetchImpl);
+      const bytes = Buffer.byteLength(text, 'utf8');
+      const sha256 = crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+      const perKindRecords = [];
+      for (const kind of job.kinds) {
+        try {
+          validateDependency(kind, job.url, text);
+          perKindRecords.push({ kind, url: job.url, bytes, sha256, ok: true });
+        } catch (error) {
+          perKindRecords.push({ kind, url: job.url, ok: false, error: 'validation failed for ' + job.url + ': ' + error.message });
+        }
+      }
+      if (perKindRecords.every(item => item.ok)) {
+        logger.success('OK: bytes=' + bytes + ' sha256=' + sha256 + ' (' + job.url + ')');
+      }
+      return perKindRecords;
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error);
+      return job.kinds.map(kind => ({ kind, url: job.url, ok: false, error: message }));
+    }
+  })).flat();
+
+  writeStepSummary(summaryFile, records);
+  const failed = records.filter(record => !record.ok);
+  if (failed.length) {
+    for (const item of failed) logger.error(item.error);
+    const uniqueErrors = [...new Set(failed.map(item => item.error))];
+    throw new Error(uniqueErrors.length === 1
+      ? uniqueErrors[0]
+      : `${uniqueErrors.length} external dependency checks failed:\n- ${uniqueErrors.join('\n- ')}`);
+  }
+
+  logger.success('Maasea, Blackmatrix and self-hosted live dependencies are reachable and structurally valid (' + uniqueJobs.length + ' unique URLs, ' + records.length + ' checks)');
+  return uniqueJobs.length;
 }
 
 function usage() {

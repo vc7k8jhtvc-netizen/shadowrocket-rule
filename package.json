@@ -15,7 +15,7 @@
     "test:unit": "node scripts/test-unit.js",
     "test:edge": "node scripts/check-config-edge-cases.js",
     "test:external": "node scripts/check-external-dependencies.test.js",
-    "test": "node scripts/test-unit.js && node scripts/check-validator-regressions.js && node scripts/check-config-edge-cases.js",
+    "test": "node scripts/test-unit.js && node scripts/check-config-edge-cases.js && node scripts/check-external-dependencies.test.js && node scripts/check-validator-regressions.js",
     "sync": "node scripts/sync-all.js",
     "sync:ai": "node scripts/sync-ai-rules.js",
     "sync:groups": "node scripts/sync-proxy-groups.js",

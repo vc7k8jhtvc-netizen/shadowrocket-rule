@@ -72,12 +72,14 @@ async function main() {
 
     let inFlight = 0;
     let peakInFlight = 0;
+    const fetchCounts = new Map();
     const summaryFile = path.join(temp, 'step-summary.md');
     const checked = await checkExternalDependencies({
       modulePath: validModule,
       concurrency: 4,
       summaryFile,
       fetchImpl: async url => {
+        fetchCounts.set(url, (fetchCounts.get(url) || 0) + 1);
         inFlight++;
         if (inFlight > peakInFlight) peakInFlight = inFlight;
         await new Promise(resolve => setTimeout(resolve, 10));
@@ -87,6 +89,10 @@ async function main() {
       logger: silentLogger
     });
     if (checked < 1) throw new Error('baseline dependency check returned no sources');
+    const adultUrl = extracted.selfUrls.find(url => url.endsWith('/Adult.list'));
+    if (fetchCounts.get(adultUrl) !== 1) {
+      throw new Error('Adult.list must be fetched once despite shared Shadowrocket/Clash checks, got ' + fetchCounts.get(adultUrl));
+    }
     if (peakInFlight < 2 || peakInFlight > 4) {
       throw new Error('expected bounded concurrency between 2 and 4, got peak=' + peakInFlight);
     }
@@ -108,6 +114,17 @@ async function main() {
         logger: silentLogger
       }), diagnostic);
     }
+
+    await expectFailure('multiple failures aggregated', () => checkExternalDependencies({
+      modulePath: validModule,
+      summaryFile: '',
+      fetchImpl: async url => {
+        if (url.endsWith('/Adult.list')) return response('# empty\n');
+        if (url.includes('_Domain.yaml')) return response("# bad\npayload:\n  - '.bad.example'\n");
+        return response(fixtureFor(url, 'valid'));
+      },
+      logger: silentLogger
+    }), 'external dependency checks failed');
 
     await expectFailure('HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '<!doctype html><html>not found</html>')), 'HTML/error content');
     validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');

@@ -33,7 +33,10 @@ try {
   const clashSource = read('Clash_Verge_Rev_Script.js');
   const clashHeaderVersion = extractExactly(clashSource, /^\s*\*\s*版本：(v\d+\.\d+\.\d+)$/gm, 'Clash script header');
   const clashRuntimeVersion = extractExactly(clashSource, /const\s+scriptVersion\s*=\s*'(v\d+\.\d+\.\d+)'\s*;/g, 'Clash script runtime version');
-  const readmeVersion = extractExactly(read('README.md'), /内部版本为\s+`(v\d+\.\d+\.\d+)`/g, 'README');
+  const readmeText = read('README.md');
+  const readmeVersion = extractExactly(readmeText, /内部版本为\s+`(v\d+\.\d+\.\d+)`/g, 'README');
+  const readmeShadowrocketMin = extractFirst(readmeText, /Shadowrocket 客户端：上游最新版为\s+`(\d+\.\d+\.\d+)`/g, 'README Shadowrocket baseline');
+  const readmeClashMin = extractFirst(readmeText, /Clash Verge Rev\s+`(v\d+\.\d+\.\d+)`\s+正式版/g, 'README Clash baseline');
 
   const changelogSections = read('CHANGELOG.md').split(/^## /m).slice(1);
   if (!changelogSections.length) fail('CHANGELOG has no dated section');
@@ -50,6 +53,12 @@ try {
       ', ClashHeader=' + clashHeaderVersion +
       ', ClashRuntime=' + clashRuntimeVersion +
       ', README=' + readmeVersion + ', CHANGELOG=' + changelogVersion);
+  }
+  if (readmeShadowrocketMin !== config.shadowrocketMinVersion) {
+    fail('Shadowrocket baseline mismatch: README=' + readmeShadowrocketMin + ', config.json=' + config.shadowrocketMinVersion);
+  }
+  if (readmeClashMin !== 'v' + config.clashVergeRevMinVersion) {
+    fail('Clash Verge Rev baseline mismatch: README=' + readmeClashMin + ', config.json=v' + config.clashVergeRevMinVersion);
   }
 
   if (!config.mihomoDownloadUrl.includes('/' + config.mihomoVersion + '/') ||
