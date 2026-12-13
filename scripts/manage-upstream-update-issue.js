@@ -8,6 +8,8 @@ const { fetchJson } = require('./check-upstream-updates');
 const ISSUE_TITLE = '[自动化] 上游客户端基线需要评估';
 const DEFAULT_API_URL = 'https://api.github.com';
 const USER_AGENT = 'shadowrocket-rule-upstream-issue';
+const STATE_MARKER_REGEX = /<!-- upstream-update-state:([0-9a-f]{64}) -->/;
+const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -27,25 +29,66 @@ function stateMarker(stateHash) {
   return '<!-- upstream-update-state:' + stateHash + ' -->';
 }
 
+function extractStateHash(body) {
+  const match = STATE_MARKER_REGEX.exec(String(body || ''));
+  return match ? match[1] : '';
+}
+
+function isTrustedAuthor(issue, repository) {
+  if (!issue || typeof issue !== 'object') return false;
+  const login = issue.user && typeof issue.user.login === 'string' ? issue.user.login.trim().toLowerCase() : '';
+  const association = typeof issue.author_association === 'string' ? issue.author_association.trim().toUpperCase() : '';
+  if (!login && !association) return true;
+  const owner = String(repository || '').split('/')[0].trim().toLowerCase();
+  if (login === 'github-actions[bot]' || (owner && login === owner)) return true;
+  return TRUSTED_ASSOCIATIONS.has(association);
+}
+
+function isManagedIssue(issue, repository) {
+  if (!issue || issue.pull_request) return false;
+  if (!isTrustedAuthor(issue, repository)) return false;
+  return Boolean(extractStateHash(issue.body)) || issue.title === ISSUE_TITLE;
+}
+
 function buildIssueBody(report) {
   assert(report && typeof report.issueBody === 'string' && report.issueBody.trim(), 'report.issueBody is required');
   assert(typeof report.stateHash === 'string' && /^[0-9a-f]{64}$/.test(report.stateHash), 'report.stateHash must be a SHA-256 digest');
   return report.issueBody.trimEnd() + '\n\n' + stateMarker(report.stateHash) + '\n';
 }
 
+async function findManagedIssue(options, state, maxPages = 5) {
+  const perPage = state === 'closed' ? 30 : 100;
+  const sortQuery = state === 'closed' ? '&sort=updated&direction=desc' : '';
+  for (let page = 1; page <= maxPages; page++) {
+    const url = options.apiUrl + '/repos/' + options.repository + '/issues?state=' + encodeURIComponent(state) + sortQuery + '&per_page=' + perPage + '&page=' + page;
+    const issues = await fetchJson(url, {
+      fetchImpl: options.fetchImpl,
+      retries: options.retries,
+      retryDelayMs: options.retryDelayMs,
+      headers: apiHeaders(options.githubToken)
+    });
+    assert(Array.isArray(issues), 'GitHub issues response must be an array');
+    const managed = issues.filter(issue => isManagedIssue(issue, options.repository));
+    const match = managed.find(issue => Boolean(extractStateHash(issue.body))) || managed[0] || null;
+    if (match) return match;
+    if (issues.length < perPage) break;
+  }
+  return null;
+}
+
 async function findOpenIssue(options) {
-  const url = options.apiUrl + '/repos/' + options.repository + '/issues?state=open&per_page=100';
-  const issues = await fetchJson(url, {
-    fetchImpl: options.fetchImpl,
-    headers: apiHeaders(options.githubToken)
-  });
-  assert(Array.isArray(issues), 'GitHub issues response must be an array');
-  return issues.find(issue => !issue.pull_request && issue.title === ISSUE_TITLE) || null;
+  return findManagedIssue(options, 'open', 5);
+}
+
+async function findClosedIssue(options) {
+  return findManagedIssue(options, 'closed', 1);
 }
 
 async function request(options, method, url, body) {
   return fetchJson(url, {
     fetchImpl: options.fetchImpl,
+    retries: options.retries,
+    retryDelayMs: options.retryDelayMs,
     method,
     headers: apiHeaders(options.githubToken),
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -62,33 +105,53 @@ async function manageUpstreamUpdateIssue(options = {}) {
 
   assert(report && typeof report === 'object', 'report is required');
   assert(typeof report.hasUpdates === 'boolean', 'report.hasUpdates must be boolean');
+  if (report.hasAttention !== undefined) {
+    assert(typeof report.hasAttention === 'boolean', 'report.hasAttention must be boolean');
+    assert(!report.hasUpdates || report.hasAttention, 'report.hasAttention must be true when report.hasUpdates is true');
+  }
+  const needsAttention = typeof report.hasAttention === 'boolean' ? report.hasAttention : report.hasUpdates;
   assert(repository && /^[^/]+\/[^/]+$/.test(repository), 'GITHUB_REPOSITORY must use owner/repo');
   assert(githubToken, 'GITHUB_TOKEN or GH_TOKEN is required');
 
-  const issue = await findOpenIssue({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl });
-  const body = report.hasUpdates ? buildIssueBody(report) : '';
+  const requestOptions = {
+    apiUrl,
+    repository,
+    githubToken,
+    fetchImpl: options.fetchImpl,
+    retries: options.retries,
+    retryDelayMs: options.retryDelayMs
+  };
+  const issue = await findOpenIssue(requestOptions);
+  const body = needsAttention ? buildIssueBody(report) : '';
 
-  if (report.hasUpdates) {
+  if (needsAttention) {
     if (!issue) {
+      const closedIssue = await findClosedIssue(requestOptions);
+      if (closedIssue && extractStateHash(closedIssue.body) === report.stateHash) {
+        logger.info('upstream update issue #' + closedIssue.number + ' was already closed for the current state; skipping creation');
+        return { action: 'skipped', issueNumber: closedIssue.number };
+      }
+
+      let issueNumber = null;
       if (!dryRun) {
-        await request({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl }, 'POST', apiUrl + '/repos/' + repository + '/issues', {
+        const created = await request(requestOptions, 'POST', apiUrl + '/repos/' + repository + '/issues', {
           title: ISSUE_TITLE,
           body
         });
+        issueNumber = created && Number.isInteger(created.number) ? created.number : null;
       }
-      logger.success('upstream update issue created' + (dryRun ? ' (dry run)' : ''));
-      return { action: 'created', issueNumber: null };
+      logger.success('upstream update issue ' + (issueNumber ? '#' + issueNumber + ' ' : '') + 'created' + (dryRun ? ' (dry run)' : ''));
+      return { action: 'created', issueNumber };
     }
 
-    const currentBody = String(issue.body || '');
-    if (currentBody.includes(stateMarker(report.stateHash))) {
+    if (extractStateHash(issue.body) === report.stateHash) {
       logger.info('upstream update issue #' + issue.number + ' is unchanged');
       return { action: 'unchanged', issueNumber: issue.number };
     }
 
     if (!dryRun) {
-      await request({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl }, 'PATCH', apiUrl + '/repos/' + repository + '/issues/' + issue.number, { body });
-      await request({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl }, 'POST', apiUrl + '/repos/' + repository + '/issues/' + issue.number + '/comments', {
+      await request(requestOptions, 'PATCH', apiUrl + '/repos/' + repository + '/issues/' + issue.number, { body });
+      await request(requestOptions, 'POST', apiUrl + '/repos/' + repository + '/issues/' + issue.number + '/comments', {
         body: '检测到上游版本状态变化，已更新本 Issue。\n\n' + report.summary
       });
     }
@@ -102,10 +165,10 @@ async function manageUpstreamUpdateIssue(options = {}) {
   }
 
   if (!dryRun) {
-    await request({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl }, 'POST', apiUrl + '/repos/' + repository + '/issues/' + issue.number + '/comments', {
-      body: '上游基线已覆盖当前检测到的最新版本，自动关闭本 Issue。'
+    await request(requestOptions, 'PATCH', apiUrl + '/repos/' + repository + '/issues/' + issue.number, { state: 'closed' });
+    await request(requestOptions, 'POST', apiUrl + '/repos/' + repository + '/issues/' + issue.number + '/comments', {
+      body: '上游基线已与当前检测到的最新版本对齐，自动关闭本 Issue。'
     });
-    await request({ apiUrl, repository, githubToken, fetchImpl: options.fetchImpl }, 'PATCH', apiUrl + '/repos/' + repository + '/issues/' + issue.number, { state: 'closed' });
   }
   logger.success('upstream update issue #' + issue.number + ' closed' + (dryRun ? ' (dry run)' : ''));
   return { action: 'closed', issueNumber: issue.number };
@@ -178,7 +241,11 @@ if (require.main === module) {
 module.exports = {
   ISSUE_TITLE,
   buildIssueBody,
+  extractStateHash,
+  findClosedIssue,
   findOpenIssue,
+  isTrustedAuthor,
   manageUpstreamUpdateIssue,
+  parseArgs,
   stateMarker
 };

@@ -10,6 +10,7 @@ const { loadProjectConfig } = require('./lib/project-config');
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_RETRIES = 2;
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']);
 const USER_AGENT = 'shadowrocket-rule-upstream-check';
 
 const SOURCES = Object.freeze({
@@ -45,15 +46,20 @@ function normalizeVersion(value) {
   return String(value == null ? '' : value).trim().replace(/^v/i, '');
 }
 
-function parseSemver(value, label = 'version') {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(normalizeVersion(value));
-  assert(match, label + ' must use vMAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH: ' + value);
-  return match.slice(1).map(Number);
+function parseVersionParts(value, label = 'version') {
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(normalizeVersion(value));
+  assert(match, label + ' must use 2 to 4 numeric segments (e.g. 2.2.93 or v2.5.10): ' + value);
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3] || 0),
+    Number(match[4] || 0)
+  ];
 }
 
 function compareVersions(left, right) {
-  const a = parseSemver(left);
-  const b = parseSemver(right);
+  const a = parseVersionParts(left);
+  const b = parseVersionParts(right);
   for (let index = 0; index < a.length; index++) {
     if (a[index] > b[index]) return 1;
     if (a[index] < b[index]) return -1;
@@ -62,8 +68,8 @@ function compareVersions(left, right) {
 }
 
 function updateType(current, latest) {
-  const currentParts = parseSemver(current);
-  const latestParts = parseSemver(latest);
+  const currentParts = parseVersionParts(current);
+  const latestParts = parseVersionParts(latest);
   if (latestParts[0] !== currentParts[0]) return 'major';
   if (latestParts[1] !== currentParts[1]) return 'minor';
   return 'patch';
@@ -111,7 +117,10 @@ function sleep(ms) {
 
 async function fetchJson(url, options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
-  const retries = options.retries === undefined ? DEFAULT_RETRIES : options.retries;
+  const method = String(options.method || 'GET').toUpperCase();
+  const defaultRetries = IDEMPOTENT_METHODS.has(method) ? DEFAULT_RETRIES : 0;
+  const retries = options.retries === undefined ? defaultRetries : options.retries;
+  const retryDelayMs = options.retryDelayMs === undefined ? 500 : options.retryDelayMs;
   const timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
   const headers = options.headers || {};
   assert(typeof fetchImpl === 'function', 'Node.js fetch is unavailable');
@@ -122,7 +131,7 @@ async function fetchJson(url, options = {}) {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetchImpl(url, {
-        method: options.method || 'GET',
+        method,
         headers,
         body: options.body,
         signal: controller.signal,
@@ -137,17 +146,21 @@ async function fetchJson(url, options = {}) {
       try {
         return JSON.parse(text);
       } catch (error) {
-        throw new Error('invalid JSON from ' + url + ': ' + error.message);
+        const parseError = new Error('invalid JSON from ' + url + ': ' + error.message);
+        parseError.retryable = false;
+        throw parseError;
       }
     } catch (error) {
       lastError = error;
       const status = error.status;
-      const retryable = error.name === 'AbortError' ||
+      const retryable = error.retryable !== false && (
+        error.name === 'AbortError' ||
         !Number.isInteger(status) ||
         status === 429 ||
-        status >= 500;
+        status >= 500
+      );
       if (attempt >= retries || !retryable) throw error;
-      await sleep(500 * (attempt + 1));
+      if (retryDelayMs > 0) await sleep(retryDelayMs * (attempt + 1));
     } finally {
       clearTimeout(timer);
     }
@@ -165,11 +178,11 @@ function githubHeaders(githubToken) {
   return headers;
 }
 
-async function fetchShadowrocketRelease(fetchImpl) {
+async function fetchShadowrocketRelease(fetchOptions) {
   const source = SOURCES.shadowrocket;
   const url = 'https://itunes.apple.com/lookup?id=' + encodeURIComponent(source.appId) + '&country=' + encodeURIComponent(source.country);
   const data = await fetchJson(url, {
-    fetchImpl,
+    ...fetchOptions,
     headers: {
       Accept: 'application/json',
       'User-Agent': USER_AGENT
@@ -187,10 +200,10 @@ async function fetchShadowrocketRelease(fetchImpl) {
   };
 }
 
-async function fetchGitHubRelease(fetchImpl, githubToken, source) {
+async function fetchGitHubRelease(fetchOptions, githubToken, source) {
   const url = 'https://api.github.com/repos/' + source.repository + '/releases/latest';
   const data = await fetchJson(url, {
-    fetchImpl,
+    ...fetchOptions,
     headers: githubHeaders(githubToken)
   });
   assert(data && typeof data.tag_name === 'string' && data.tag_name.trim(), source.name + ' release is missing tag_name');
@@ -205,14 +218,43 @@ async function fetchGitHubRelease(fetchImpl, githubToken, source) {
 }
 
 async function collectUpstreamVersions(options = {}) {
-  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const fetchOptions = {
+    fetchImpl: options.fetchImpl || globalThis.fetch,
+    retries: options.retries,
+    timeoutMs: options.timeoutMs,
+    retryDelayMs: options.retryDelayMs
+  };
   const githubToken = options.githubToken === undefined ? (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '') : options.githubToken;
-  const [shadowrocket, clashVergeRev, mihomo] = await Promise.all([
-    fetchShadowrocketRelease(fetchImpl),
-    fetchGitHubRelease(fetchImpl, githubToken, SOURCES.clashVergeRev),
-    fetchGitHubRelease(fetchImpl, githubToken, SOURCES.mihomo)
+  const specs = [SOURCES.shadowrocket, SOURCES.clashVergeRev, SOURCES.mihomo];
+  const settled = await Promise.allSettled([
+    fetchShadowrocketRelease(fetchOptions),
+    fetchGitHubRelease(fetchOptions, githubToken, SOURCES.clashVergeRev),
+    fetchGitHubRelease(fetchOptions, githubToken, SOURCES.mihomo)
   ]);
-  return { shadowrocket, clashVergeRev, mihomo };
+
+  const results = {};
+  const failures = [];
+  for (let index = 0; index < specs.length; index++) {
+    const spec = specs[index];
+    const outcome = settled[index];
+    if (outcome.status === 'fulfilled') {
+      results[spec.id] = outcome.value;
+    } else {
+      failures.push({ id: spec.id, name: spec.name, error: outcome.reason });
+    }
+  }
+
+  if (failures.length) {
+    const message = failures.length === 1
+      ? failures[0].name + ': ' + failures[0].error.message
+      : failures.length + ' upstream checks failed:\n- ' + failures.map(item => item.name + ': ' + item.error.message).join('\n- ');
+    const aggregated = new Error(message);
+    aggregated.failures = failures;
+    aggregated.partialUpstreams = results;
+    throw aggregated;
+  }
+
+  return results;
 }
 
 function formatTimestamp(value) {
@@ -264,20 +306,73 @@ function renderSummary(report) {
   ].join('\n');
 }
 
+function wrapPlainTextFence(text) {
+  const content = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim();
+  let maxRun = 2;
+  for (const match of content.matchAll(/`+/g)) {
+    if (match[0].length > maxRun) maxRun = match[0].length;
+  }
+  const fence = '`'.repeat(maxRun + 1);
+  return fence + 'text\n' + content + '\n' + fence;
+}
+
+function renderFailureSummary(config, failures, partialUpstreams = {}, generatedAt = new Date().toISOString()) {
+  const failureById = new Map((failures || []).map(item => [item.id, item]));
+  const specs = [SOURCES.shadowrocket, SOURCES.clashVergeRev, SOURCES.mihomo];
+  const rows = specs.map(spec => {
+    const baseline = config && config[spec.currentKey]
+      ? '`' + spec.versionPrefix + normalizeVersion(config[spec.currentKey]) + '`'
+      : '-';
+    const failure = failureById.get(spec.id);
+    if (failure) {
+      const detail = String(failure.error && failure.error.message || failure.error || 'unknown error').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+      return '| ' + spec.name + ' | ' + baseline + ' | ❌ 检测失败 | ' + truncate(detail, 200) + ' |';
+    }
+    const fetched = partialUpstreams[spec.id];
+    const latest = fetched && fetched.latestVersion
+      ? '`' + spec.versionPrefix + normalizeVersion(fetched.latestVersion) + '`'
+      : '-';
+    return '| ' + spec.name + ' | ' + baseline + ' | ✅ 已获取 | 上游版本：' + latest + ' |';
+  });
+  return [
+    '## 上游版本检测',
+    '',
+    '- 检测时间：' + formatTimestamp(generatedAt),
+    '- 检测范围：Shadowrocket、Clash Verge Rev、Mihomo',
+    '',
+    '| 项目 | 当前基线 | 状态 | 详情 |',
+    '|---|---|---|---|',
+    ...rows,
+    '',
+    '**结论：** 部分或全部上游检测失败，已跳过 Issue 创建与关闭操作。'
+  ].join('\n');
+}
+
 function renderIssueBody(report) {
   const details = report.sources.map(source => {
     const notes = truncate(source.notes, 1800);
-    return [
+    const lines = [
       '### ' + source.name,
       '',
       '- 当前基线：`' + source.currentDisplay + '`',
       '- 上游最新：`' + source.latestDisplay + '`',
       '- 状态：' + statusLabel(source),
-      '- 跟进建议：' + source.recommendation,
-      source.publishedAt ? '- 发布时间：' + source.publishedAt : '',
-      source.releaseUrl ? '- 发布链接：' + source.releaseUrl : '',
-      notes ? '\n<details>\n<summary>上游发布说明摘录</summary>\n\n' + notes + '\n\n</details>' : ''
-    ].filter(Boolean).join('\n');
+      '- 跟进建议：' + source.recommendation
+    ];
+    if (source.publishedAt) lines.push('- 发布时间：' + source.publishedAt);
+    if (source.releaseUrl) lines.push('- 发布链接：' + source.releaseUrl);
+    if (source.status !== 'current' && notes) {
+      lines.push(
+        '',
+        '<details>',
+        '<summary>上游发布说明摘录（纯文本）</summary>',
+        '',
+        wrapPlainTextFence(notes),
+        '',
+        '</details>'
+      );
+    }
+    return lines.join('\n');
   }).join('\n\n');
 
   return [
@@ -289,10 +384,10 @@ function renderIssueBody(report) {
     '',
     '## 跟进步骤',
     '',
-    '1. 查看对应上游发布说明，确认是否存在配置格式、脚本 API 或客户端行为变化。',
+    '1. 查看对应上游发布说明，确认是否存在配置格式、脚本 API 或客户端行为变化（如暂不跟随，可保持本 Issue 开启以静默，或手动关闭以忽略当前版本组合直至上游再次变化）。',
     '2. 如需跟随，更新 `config.json` 中对应版本基线；Mihomo 还需同步校验和与下载地址。',
-    '3. 按项目文档同步 `README.md`、`CHANGELOG.md` 等受影响文档。',
-    '4. 运行 `npm run check:parallel && npm test`，通过后更新基线并关闭本 Issue。'
+    '3. 按项目文档同步 `README.md`、`CHANGELOG.md` 等受影响文档，并运行 `npm run version:sync`。',
+    '4. 运行 `npm run check:parallel && npm test`，验证通过后提交推送；本 Issue 可手动关闭，或等待下次定时巡检 / 手动触发工作流时自动关闭。'
   ].join('\n');
 }
 
@@ -408,12 +503,30 @@ async function main() {
     return;
   }
   const logger = new Logger('[upstream]');
-  const report = await checkUpstreamUpdates({ logger });
+  let report;
+  try {
+    report = await checkUpstreamUpdates({ logger });
+  } catch (error) {
+    if (error && Array.isArray(error.failures) && parsed.options.summary) {
+      let config = null;
+      try {
+        config = loadProjectConfig(DEFAULT_ROOT);
+      } catch {
+        config = null;
+      }
+      appendTextFile(parsed.options.summary, renderFailureSummary(config, error.failures, error.partialUpstreams) + '\n\n');
+    }
+    throw error;
+  }
   if (parsed.options.output) writeTextFile(parsed.options.output, JSON.stringify(report, null, 2) + '\n');
-  if (parsed.options.summary) appendTextFile(parsed.options.summary, report.summary + '\n');
-  writeGitHubOutputs(parsed.options.githubOutput || process.env.GITHUB_OUTPUT, report);
+  if (parsed.options.summary) appendTextFile(parsed.options.summary, report.summary + '\n\n');
+  if (parsed.options.githubOutput) writeGitHubOutputs(parsed.options.githubOutput, report);
   console.log(report.summary);
-  if (report.hasUpdates) logger.warn('upstream updates detected; evaluate the release notes before changing baselines');
+  if (report.hasUpdates) {
+    logger.warn('upstream updates detected; evaluate the release notes before changing baselines');
+  } else if (report.hasAttention) {
+    logger.warn('baseline is ahead of upstream; verify upstream source or config.json');
+  }
 }
 
 if (require.main === module) {
@@ -436,8 +549,12 @@ module.exports = {
   fetchJson,
   formatTimestamp,
   normalizeVersion,
+  parseArgs,
+  parseVersionParts,
+  renderFailureSummary,
   renderIssueBody,
   renderSummary,
+  wrapPlainTextFence,
   writeGitHubOutputs,
   writeTextFile
 };

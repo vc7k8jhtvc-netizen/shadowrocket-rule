@@ -47,7 +47,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 | `YouTube.Enhance.Shadowrocket.sgmodule` | Shadowrocket 专属 YouTube 增强模块 |
 | `Shadowrocket_Routing.conf` / `Clash_Verge_Rev_Script.js` | 由上述数据源同步生成的双端配置（禁止直接手改生成区块） |
 
-`scripts/run-checks.js` 是本地与 CI 门禁的统一入口，任务清单由 `scripts/lib/check-plan.js` 集中注册；`scripts/lib/` 提供了 `project-config`、`proxy-groups-loader`、`ai-rules-loader`、`routing-pipeline-loader`、`clash-sandbox`、`block-sync`、`conf-parser`、`domain-format-validator`、`ai-routing-checker`、`shared-saas-checker`、`subscription-dependency-checker` 与 `logger` 等共享模块。 上游版本巡检由 `scripts/check-upstream-updates.js` 读取 `config.json` 基线，`scripts/manage-upstream-update-issue.js` 负责固定 Issue 的创建、更新与自动关闭；两者均不使用第三方依赖。
+`scripts/run-checks.js` 是本地与 CI 门禁的统一入口，任务清单由 `scripts/lib/check-plan.js` 集中注册；`scripts/lib/` 提供了 `project-config`、`proxy-groups-loader`、`ai-rules-loader`、`routing-pipeline-loader`、`clash-sandbox`、`block-sync`、`conf-parser`、`domain-format-validator`、`ai-routing-checker`、`shared-saas-checker`、`subscription-dependency-checker` 与 `logger` 等共享模块。上游版本巡检由 `scripts/check-upstream-updates.js` 读取 `config.json` 基线（支持 2–4 段数字版本与部分失败聚合诊断），`scripts/manage-upstream-update-issue.js` 负责受信任固定 Issue 的创建、更新与自动关闭（含 `ahead` 基线告警、手动关闭去重与 `--dry-run`）；两者均不使用第三方依赖。
 
 ## 修改与发布流程
 
@@ -65,7 +65,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 2. **修改策略组**：编辑 `rules/proxy-groups.json`，运行 `npm run sync:groups && npm run check:quick`。
 3. **修改非 AI 规则或上游规则集**：编辑 `rules/routing-pipeline.json`，运行 `npm run sync:routing && npm run check:quick`。
 4. **发布新版本或更新 Mihomo 基线**：只修改 `config.json`（`scriptVersion` 或 `mihomoVersion`/`mihomoChecksum`/`mihomoDownloadUrl`），运行 `npm run version:sync`，在 `CHANGELOG.md` 顶部补充版本段（含 ``内部版本升至 `vX.Y.Z` ``），最后运行 `npm run check:parallel && npm test`。
-5. **跟进上游客户端基线**：运行 `npm run upstream:check`；确认上游更新后，更新 `config.json` 中 `shadowrocketMinVersion`、`clashVergeRevMinVersion` 或 `mihomoVersion` 及相关 Mihomo 元数据，同步 `README.md` 客户端基线、`CHANGELOG.md`，最后运行 `npm run version:sync && npm run check:parallel && npm test`。自动化检测只创建/更新 Issue，不自动改配置。
+5. **跟进上游客户端基线**：运行 `npm run upstream:check`；确认上游更新后，更新 `config.json` 中 `shadowrocketMinVersion`、`clashVergeRevMinVersion` 或 `mihomoVersion` 及相关 Mihomo 元数据，同步 `README.md` 客户端基线、`CHANGELOG.md`，最后运行 `npm run version:sync && npm run check:parallel && npm test`。自动化检测只创建/更新 Issue，不自动改配置；若暂不跟随可保持 Issue 开启或手动关闭以静默当前版本组合，待下次定时巡检或手动触发 `workflow_dispatch`（支持 `dry_run` 演练）时自动收口。
 
 ## 维护红线
 
@@ -73,7 +73,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 - **策略与规则红线**：不得重新引入通用 Advertising 黑名单、`Custom.list`、`OpenAI_Voice` 或 `📺 Apple TV`；不得将共享 SaaS / Google 公共主机（WorkOS、Intercom、Stripe、Cloudflare、Auth0、Statsig、`www.googleapis.com`、`accounts.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等）全局归入 `🤖 AI`；个人 AI 中转仅限 `a6api.vip` / `a6api.com`；AI 规则禁止使用 `DOMAIN-KEYWORD` 与裸 TLD 通配（如 `*.com`）。
 - **Clash 扩展脚本契约**：继承订阅 DNS / hosts / IPv6，递归保留被引用依赖（`dialer-proxy`、`empty-fallback`、Provider、`ntp`、`listeners`、`tunnels`、DNS `#策略组` / `#RULES` / `rule-set:`），校验失败不部分改写输入；不强制改写应用层 `mode`；空地区节点池按 `REJECT` 失败关闭；`GEOIP,CN,DIRECT` 前的所有古典规则集统一附加 `no-resolve`，`GEOIP` 本身不加 `no-resolve`。
 - **YouTube 模块契约**：MITM 仅限 `*.googlevideo.com` 与 `youtubei.googleapis.com`，UDP 拒绝规则仅匹配上述两域，脚本路径必须跟随 `Maasea/sgmodule/master`（禁止锁死 40 位 commit SHA），不含 CA 材料。
-- **上游版本巡检**：定时检测仅报告版本变化、发布链接与建议，不自动修改 `config.json`；版本号变化不等于兼容性已确认，必须结合发布说明、项目同步结果与自动化检查人工判断是否跟随。
+- **上游版本巡检**：定时检测仅报告版本变化、发布链接与建议，不自动修改 `config.json`；发现更新或基线高于上游（`ahead`）时触发提醒，部分来源失败时仅在 Step Summary 输出诊断而不误关现有 Issue；发布说明摘录统一封装为纯文本代码块以防 `@mention` 外部贡献者。注意 GitHub Actions 仓库连续 60 天无新提交时会自动暂停 `schedule` 定时任务。
 - **验证标准**：变更以本地与 CI 自动化检查及测试（`npm run check:parallel`、`npm test`）通过为准，不再要求额外设备端实机核验。
 
 ## 常见报错速查
@@ -87,5 +87,5 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 | `sensitive-data` 检查失败 | 检测到凭据、私人链接或非空 CA 字段；移除真实凭据（测试占位符仅限 `test-only`） |
 | `GitHub API rate limit` / `HTTP 403` | 手工运行上游检测时 GitHub Releases API 未认证或配额耗尽；设置 `GITHUB_TOKEN`/`GH_TOKEN` 后重试，CI 已自动使用内置 Token |
 | `App Store lookup returned no app record` | Shadowrocket App Store Lookup 未返回应用记录；检查 `scripts/check-upstream-updates.js` 中的 App Store ID 与 storefront |
-| `upstream updates detected` | 检测到新版本但未自动修改基线；按 Issue 中的发布链接和跟进步骤评估，不要直接盲升版本 |
+| `upstream updates detected` | 检测到新版本或基线偏高但未自动修改基线；按 Issue 中的发布链接和跟进步骤评估，不要直接盲升版本 |
 | 工作区出现大量换行 diff | `.gitattributes` 强制 LF；运行 `git checkout HEAD -- .` 重新检出 |

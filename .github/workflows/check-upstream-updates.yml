@@ -5,6 +5,11 @@ on:
     # Monday 10:23 Asia/Shanghai (02:23 UTC)
     - cron: '23 2 * * 1'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only check upstream versions without creating, updating, or closing issues'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -32,8 +37,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  group: >-
+    ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && format('{0}-detect', github.workflow)
+      || format('{0}-{1}-{2}', github.workflow, github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
 
 jobs:
   validate-checker:
@@ -61,19 +69,21 @@ jobs:
         with:
           node-version: '22'
       - name: Detect upstream versions
-        id: detect
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: >-
           node scripts/check-upstream-updates.js
           --output "$RUNNER_TEMP/upstream-update-report.json"
           --summary "$GITHUB_STEP_SUMMARY"
-          --github-output "$GITHUB_OUTPUT"
       - name: Create, update, or close upstream issue
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_API_URL: ${{ github.api_url }}
-        run: >-
-          node scripts/manage-upstream-update-issue.js
-          --report "$RUNNER_TEMP/upstream-update-report.json"
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+        run: |
+          args=(--report "$RUNNER_TEMP/upstream-update-report.json")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          node scripts/manage-upstream-update-issue.js "${args[@]}"
