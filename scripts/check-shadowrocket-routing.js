@@ -34,6 +34,7 @@ const expectedGroups = configuredGroups.map(group => group.name);
 assert(JSON.stringify([...groups.keys()]) === JSON.stringify(expectedGroups), 'proxy group display order changed unexpectedly');
 assert(!groups.has('🛑 广告拦截'), 'legacy Advertising group must be absent');
 assert(!groups.has('🧩 自定义'), 'removed Custom group must be absent');
+assert(!groups.has('🎬 Netflix'), 'renamed Netflix group must be absent');
 
 const expectedDefaults = {
   '🚀 默认代理': '🇭🇰 香港',
@@ -46,14 +47,14 @@ const expectedDefaults = {
   '🪟 Microsoft': 'DIRECT',
   '📱 社交媒体': '🇸🇬 新加坡',
   '▶️ YouTube': '🚀 默认代理',
-  '🎬 Netflix': '🇸🇬 新加坡',
+  '🎬 流媒体': '🇸🇬 新加坡',
   '✈️ Telegram': '🚀 默认代理'
 };
 for (const [name, expected] of Object.entries(expectedDefaults)) {
   assert(groups.get(name)[0] === expected, name + ' default changed: expected ' + expected);
 }
 
-assert(JSON.stringify(groups.get('🎬 Netflix').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Netflix group options changed unexpectedly');
+assert(JSON.stringify(groups.get('🎬 流媒体').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Streaming group options changed unexpectedly');
 assert(JSON.stringify(groups.get('📱 社交媒体').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Social media group options changed unexpectedly');
 assert(JSON.stringify(groups.get('🤖 AI').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🏝️ 台湾', '🇭🇰 香港', '🚀 默认代理', '👆 手动选择']), 'AI group options changed unexpectedly');
 assert(JSON.stringify(groups.get('🔞 NSFW').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择']), 'NSFW group options changed unexpectedly');
@@ -177,6 +178,17 @@ for (const requiredRule of [
   'DOMAIN-SUFFIX,threads.com,📱 社交媒体',
   'DOMAIN-SUFFIX,facebook.com,📱 社交媒体',
   'DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体',
+  'DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT',
+  'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体',
+  'DOMAIN,atv-ps.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-eu.amazon.co.uk,🎬 流媒体',
+  'DOMAIN,atv-ps-fe.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-fe.amazon.co.jp,🎬 流媒体',
+  'DOMAIN,atv-ext.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ext-eu.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ext-fe.amazon.com,🎬 流媒体',
+  'DOMAIN,avodmp4s3ww-a.akamaihd.net,🎬 流媒体',
   'IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve'
 ]) {
   assert(rules.includes(requiredRule), 'missing required inline routing rule: ' + requiredRule);

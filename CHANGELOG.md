@@ -2,6 +2,9 @@
 
 ## 2026-12-13
 
+- 内部版本升至 `v2.8.1`：
+  - **合并流媒体分组为 `🎬 流媒体`**：将原 `🎬 Netflix` 重命名为 `🎬 流媒体`（默认出口仍为 `🇸🇬 新加坡`，保持 18 个策略组），统一承载 Netflix、Disney+ 与 Amazon Prime Video 分流。
+  - **接入 Disney+ 与 Prime Video 规则集**：新增 MetaCubeX `geosite/disney` 与 `geosite/primevideo`（Clash 端增至 21 个规则集，Shadowrocket 端同步转换生成 20 份列表），补充 Prime Video 专属播放/分发域名（`aiv-delivery.net`、`atv-ps*.amazon.*`、`atv-ext*.amazon.com`、`avodmp4s3ww-a.akamaihd.net`），并将上海迪士尼官网 `shanghaidisneyresort.com` 前置于 `Disney` 走 `DIRECT`。
 - 内部版本升至 `v2.8.0`：
   - **外部规则源迁移至 `MetaCubeX/meta-rules-dat`**：彻底移除已归档的 `blackmatrix7/ios_rule_script` 依赖。Clash 端改用原生二进制 `.mrs` 规则集（`domain` + `ipcidr` 共 18 个，搭配自维护 `Adult.list` 共 19 个）；Shadowrocket 端通过 `scripts/sync-shadowrocket-rules.js` 将上游列表确定性转换为 `DOMAIN-SET` / `RULE-SET` 存放于 `main` 分支 `rules/shadowrocket/`，并新增每周 GitHub Actions 自动同步工作流。
   - **规则清理与分流补齐**：采用 MetaCubeX `netflix` 规则集天然剔除 `us-west-2.amazonaws.com` / `onetrust.com` / `cookielaw.org` 误伤及 TikTok 开发域名误入，并将中国大陆域名库扩展至 11 万+ 条；为 `📱 社交媒体` 补充 `instagr.am`、`fbcdn.net`、`fbcdn.com`、`threads.net`、`threads.com`、`facebook.com`、`fbsbx.com` 修复 Instagram / Threads / OAuth 登录分流割裂，并内联保留 `IP-CIDR,17.0.0.0/8,🍎 Apple,no-resolve`；`🤖 AI` 新增 Microsoft Copilot（`copilot.microsoft.com` / `copilot.com` / `copilot.cloud.microsoft`）及 Cursor、Perplexity、OpenRouter、Poe、Manus 专属域名。

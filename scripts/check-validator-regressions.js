@@ -377,15 +377,35 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-netflix.list,🎬 Netflix\n', ''));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-netflix.list,🎬 流媒体\n', ''));
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
       ]);
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '🎬 Netflix = select,🇸🇬 新加坡,🇭🇰 香港,', '🎬 Netflix = select,🚀 默认代理,🇭🇰 香港,'));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-disney.list,🎬 流媒体\n', ''));
       await Promise.all([
-        check(ws, 'check-shadowrocket-routing.js', [], 1, '🎬 Netflix default changed'),
-        check(ws, 'check-dual-client.js', [], 1, 'proxy group drift between clients: 🎬 Netflix')
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-primevideo.list,🎬 流媒体\n', ''));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体\n', ''));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'missing required rule'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT\n', '').replace('DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-disney.list,🎬 流媒体\n', 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-disney.list,🎬 流媒体\nDOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT\n'));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'rule order regression'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '🎬 流媒体 = select,🇸🇬 新加坡,🇭🇰 香港,', '🎬 流媒体 = select,🚀 默认代理,🇭🇰 香港,'));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, '🎬 流媒体 default changed'),
+        check(ws, 'check-dual-client.js', [], 1, 'proxy group drift between clients: 🎬 流媒体')
       ]);
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,docker.io,💻 开发工具\n', ''));
       await Promise.all([
@@ -537,7 +557,12 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix provider behavior'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash Netflix provider behavior drift')
       ]);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Netflix,🎬 Netflix',", "    'RULE-SET,Netflix,🎬 Netflix,no-resolve',"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "Disney: geositeProvider('disney'),", "Disney: geoipProvider('disney'),"));
+      await Promise.all([
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Disney provider behavior'),
+        check(ws, 'check-dual-client.js', [], 1, 'Clash Disney provider behavior drift')
+      ]);
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Netflix,🎬 流媒体',", "    'RULE-SET,Netflix,🎬 流媒体,no-resolve',"));
       await Promise.all([
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix routing rule missing'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash non-AI rule sequence drift')

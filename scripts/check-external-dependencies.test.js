@@ -102,6 +102,12 @@ async function main() {
     if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-netflix.list'))) {
       throw new Error('extractDependencies must include self-hosted Shadowrocket geosite rules');
     }
+    if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-disney.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket Disney geosite rules');
+    }
+    if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-primevideo.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket PrimeVideo geosite rules');
+    }
     if (!extracted.shadowrocketGeoipUrls.some(url => url.endsWith('/rules/shadowrocket/geoip-netflix.list'))) {
       throw new Error('extractDependencies must include self-hosted Shadowrocket geoip rules');
     }

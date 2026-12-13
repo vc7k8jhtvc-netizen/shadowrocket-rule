@@ -45,7 +45,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 | `rules/ai-rules.json` | 双端手工 AI 分流规则 → `npm run sync:ai` |
 | `rules/proxy-groups.json` | 双端 18 个策略组、候选顺序与节点筛选正则 → `npm run sync:groups` |
 | `rules/routing-pipeline.json` | 双端非 AI 分流管线、规则集来源（含 `metaRulesBase`、`selfRawBase` 与 `shadowrocketRulesDir`）与终结规则 → `npm run sync:routing` |
-| `rules/shadowrocket/*.list` | 由 `MetaCubeX/meta-rules-dat` 转换生成的 18 份 Shadowrocket `DOMAIN-SET` / `RULE-SET` 文件（禁止手工编辑） → `npm run sync:rules` |
+| `rules/shadowrocket/*.list` | 由 `MetaCubeX/meta-rules-dat` 转换生成的 20 份 Shadowrocket `DOMAIN-SET` / `RULE-SET` 文件（禁止手工编辑） → `npm run sync:rules` |
 | `Adult.list` | 双端 `🔞 NSFW` 共用成人站点清单（严格 `DOMAIN` / `DOMAIN-SUFFIX` 语法，不可与主规则重叠） |
 | `YouTube.Enhance.Shadowrocket.sgmodule` | Shadowrocket 专属 YouTube 增强模块 |
 | `Shadowrocket_Routing.conf` / `Clash_Verge_Rev_Script.js` | 由上述数据源同步生成的双端配置（禁止直接手改生成区块） |

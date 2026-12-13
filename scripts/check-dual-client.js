@@ -38,6 +38,7 @@ assert(JSON.stringify([...shadowGroups.keys()]) === JSON.stringify(expectedOrder
 assert(JSON.stringify([...clashGroups.keys()]) === JSON.stringify(expectedOrder), 'Clash display order drift');
 assert(!shadowGroups.has('🛑 广告拦截') && !clashGroups.has('🛑 广告拦截'), 'legacy Advertising group must be absent in both clients');
 assert(!shadowGroups.has('🧩 自定义') && !clashGroups.has('🧩 自定义'), 'removed Custom group must be absent in both clients');
+assert(!shadowGroups.has('🎬 Netflix') && !clashGroups.has('🎬 Netflix'), 'renamed Netflix group must be absent in both clients');
 assert(!clash['rule-providers'].Advertising && !clash['rule-providers'].Advertising_Domain, 'Clash Advertising providers must be absent');
 
 const parityGroups = configuredGroups.filter(group => group.kind === 'fixed').map(group => group.name);

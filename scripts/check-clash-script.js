@@ -40,10 +40,11 @@ assert(group(direct, '🤖 AI').proxies[0] === '🇸🇬 新加坡', 'AI default
 assert(JSON.stringify(group(direct, '🤖 AI').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🏝️ 台湾', '🇭🇰 香港', '🚀 默认代理', '👆 手动选择']), 'AI group options');
 assert(group(direct, '📱 社交媒体').proxies[0] === '🇸🇬 新加坡', 'Social media default');
 assert(JSON.stringify(group(direct, '📱 社交媒体').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Social media group options');
-assert(group(direct, '🎬 Netflix').proxies[0] === '🇸🇬 新加坡', 'Netflix default');
-assert(JSON.stringify(group(direct, '🎬 Netflix').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Netflix group options');
+assert(group(direct, '🎬 流媒体').proxies[0] === '🇸🇬 新加坡', 'Streaming default');
+assert(JSON.stringify(group(direct, '🎬 流媒体').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Streaming group options');
 assert(!group(direct, '🧩 自定义'), 'removed Custom group must be absent');
 assert(!group(direct, '💻 GitHub'), 'renamed GitHub group must be absent');
+assert(!group(direct, '🎬 Netflix'), 'renamed Netflix group must be absent');
 assert(JSON.stringify(group(direct, '🔞 NSFW').proxies) === JSON.stringify(['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择']), 'NSFW group options');
 
 const fullChoiceGroups = groupSpec.sections.flatMap(section => section.groups).filter(item => item.kind === 'fixed').map(item => item.name);
@@ -90,21 +91,51 @@ assert(direct['rule-providers'].Netflix.path === './rule_providers/geosite-netfl
 assert(direct['rule-providers'].Netflix_IP.behavior === 'ipcidr' && direct['rule-providers'].Netflix_IP.format === 'mrs', 'Netflix_IP provider');
 assert(direct['rule-providers'].Netflix_IP.url.endsWith('/geo/geoip/netflix.mrs'), 'Netflix_IP provider source');
 assert(direct['rule-providers'].Netflix_IP.path === './rule_providers/geoip-netflix.mrs', 'Netflix_IP provider path');
+assert(direct['rule-providers'].Disney, 'Disney provider missing');
+assert(direct['rule-providers'].Disney.behavior === 'domain', 'Disney provider behavior');
+assert(direct['rule-providers'].Disney.format === 'mrs', 'Disney provider format');
+assert(direct['rule-providers'].Disney.url.endsWith('/geo/geosite/disney.mrs'), 'Disney provider source');
+assert(direct['rule-providers'].Disney.path === './rule_providers/geosite-disney.mrs', 'Disney provider path');
+assert(direct['rule-providers'].PrimeVideo, 'PrimeVideo provider missing');
+assert(direct['rule-providers'].PrimeVideo.behavior === 'domain', 'PrimeVideo provider behavior');
+assert(direct['rule-providers'].PrimeVideo.format === 'mrs', 'PrimeVideo provider format');
+assert(direct['rule-providers'].PrimeVideo.url.endsWith('/geo/geosite/primevideo.mrs'), 'PrimeVideo provider source');
+assert(direct['rule-providers'].PrimeVideo.path === './rule_providers/geosite-primevideo.mrs', 'PrimeVideo provider path');
 
 assert(direct['rule-providers'].Adult, 'Adult provider missing');
 assert(direct['rule-providers'].Adult.behavior === 'classical', 'Adult provider behavior');
 assert(direct['rule-providers'].Adult.format === 'text', 'Adult provider format');
 assert(direct['rule-providers'].Adult.url.endsWith('/Adult.list'), 'Adult provider source');
 assert(direct['rule-providers'].Adult.path === './rule_providers/Adult.list', 'Adult provider path');
-assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix'), 'Netflix routing rule missing');
-assert(direct.rules.includes('RULE-SET,Netflix_IP,🎬 Netflix,no-resolve'), 'Netflix_IP routing rule missing');
+assert(direct.rules.includes('RULE-SET,Netflix,🎬 流媒体'), 'Netflix routing rule missing');
+assert(direct.rules.includes('RULE-SET,Netflix_IP,🎬 流媒体,no-resolve'), 'Netflix_IP routing rule missing');
+assert(direct.rules.includes('DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT'), 'Shanghai Disney DIRECT rule missing');
+assert(direct.rules.includes('RULE-SET,Disney,🎬 流媒体'), 'Disney routing rule missing');
+assert(direct.rules.includes('RULE-SET,PrimeVideo,🎬 流媒体'), 'PrimeVideo routing rule missing');
+for (const primeInline of [
+  'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体',
+  'DOMAIN,atv-ps.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-eu.amazon.co.uk,🎬 流媒体',
+  'DOMAIN,atv-ps-fe.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ps-fe.amazon.co.jp,🎬 流媒体',
+  'DOMAIN,atv-ext.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ext-eu.amazon.com,🎬 流媒体',
+  'DOMAIN,atv-ext-fe.amazon.com,🎬 流媒体',
+  'DOMAIN,avodmp4s3ww-a.akamaihd.net,🎬 流媒体'
+]) {
+  assert(direct.rules.includes(primeInline), 'missing Prime Video inline rule: ' + primeInline);
+}
 assert(direct.rules.includes('RULE-SET,Adult,🔞 NSFW,no-resolve'), 'Adult routing rule missing');
 assert(direct.rules[direct.rules.length - 1] === 'MATCH,🐟 漏网之鱼', 'MATCH must route to fallback');
 
 const githubIndex = direct.rules.indexOf('RULE-SET,GitHub,💻 开发工具');
 const youtubeIndex = direct.rules.indexOf('RULE-SET,YouTube,▶️ YouTube');
-const netflixIndex = direct.rules.indexOf('RULE-SET,Netflix,🎬 Netflix');
-const netflixIpIndex = direct.rules.indexOf('RULE-SET,Netflix_IP,🎬 Netflix,no-resolve');
+const netflixIndex = direct.rules.indexOf('RULE-SET,Netflix,🎬 流媒体');
+const netflixIpIndex = direct.rules.indexOf('RULE-SET,Netflix_IP,🎬 流媒体,no-resolve');
+const shanghaiDisneyIndex = direct.rules.indexOf('DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT');
+const disneyIndex = direct.rules.indexOf('RULE-SET,Disney,🎬 流媒体');
+const primeVideoIndex = direct.rules.indexOf('RULE-SET,PrimeVideo,🎬 流媒体');
 const googleIndex = direct.rules.indexOf('RULE-SET,Google,🔎 Google');
 const googleIpIndex = direct.rules.indexOf('RULE-SET,Google_IP,🔎 Google,no-resolve');
 const adultIndex = direct.rules.indexOf('RULE-SET,Adult,🔞 NSFW,no-resolve');
@@ -115,12 +146,15 @@ assert(
   githubIndex < youtubeIndex &&
   youtubeIndex < netflixIndex &&
   netflixIndex < netflixIpIndex &&
-  netflixIpIndex < googleIndex &&
+  netflixIpIndex < shanghaiDisneyIndex &&
+  shanghaiDisneyIndex < disneyIndex &&
+  disneyIndex < primeVideoIndex &&
+  primeVideoIndex < googleIndex &&
   googleIndex < googleIpIndex &&
   googleIpIndex < adultIndex &&
   adultIndex < chinaIndex &&
   chinaIndex < chinaIpIndex,
-  'GitHub/YouTube/Netflix/Google/Adult/China order'
+  'GitHub/YouTube/Streaming/Google/Adult/China order'
 );
 const tiktokIndex = direct.rules.indexOf('RULE-SET,TikTok,📱 社交媒体');
 for (const byteRule of ['DOMAIN-SUFFIX,snssdk.com,DIRECT', 'DOMAIN-SUFFIX,bytedapm.com,DIRECT']) {

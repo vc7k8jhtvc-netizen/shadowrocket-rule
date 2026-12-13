@@ -16,6 +16,8 @@
     { "id": "YouTube", "kind": "metacubex-geosite", "source": "youtube" },
     { "id": "Netflix", "kind": "metacubex-geosite", "source": "netflix", "comment": "Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）" },
     { "id": "Netflix_IP", "kind": "metacubex-geoip", "source": "netflix" },
+    { "id": "Disney", "kind": "metacubex-geosite", "source": "disney", "comment": "Disney+ 与 Prime Video 域名规则集（MetaCubeX geosite/disney + geosite/primevideo）" },
+    { "id": "PrimeVideo", "kind": "metacubex-geosite", "source": "primevideo" },
     { "id": "Google", "kind": "metacubex-geosite", "source": "google" },
     { "id": "Google_IP", "kind": "metacubex-geoip", "source": "google" },
     { "id": "Adult", "kind": "self-text", "fileName": "Adult.list", "comment": "本仓库自维护的 NSFW 文本格式规则列表" },
@@ -124,10 +126,23 @@
           ]
         },
         {
-          "shadowrocketComment": "Netflix",
+          "shadowrocketComment": "流媒体（Netflix / Disney+ / Prime Video；上海迪士尼官网前置直连）",
           "entries": [
-            { "kind": "domain-set", "provider": "Netflix", "policy": "🎬 Netflix" },
-            { "kind": "rule-set", "provider": "Netflix_IP", "policy": "🎬 Netflix", "noResolve": true }
+            { "kind": "domain-set", "provider": "Netflix", "policy": "🎬 流媒体" },
+            { "kind": "rule-set", "provider": "Netflix_IP", "policy": "🎬 流媒体", "noResolve": true },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT" },
+            { "kind": "domain-set", "provider": "Disney", "policy": "🎬 流媒体" },
+            { "kind": "domain-set", "provider": "PrimeVideo", "policy": "🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ps.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ps-eu.amazon.co.uk,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ps-fe.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ps-fe.amazon.co.jp,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ext.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ext-eu.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,atv-ext-fe.amazon.com,🎬 流媒体" },
+            { "kind": "inline", "rule": "DOMAIN,avodmp4s3ww-a.akamaihd.net,🎬 流媒体" }
           ]
         },
         {

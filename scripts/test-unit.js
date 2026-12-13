@@ -102,7 +102,7 @@ test('ai-rules-loader rejects shadowed and conflicting rules', () => {
 
 test('routing-pipeline-loader renders consistent non-AI rules for both clients', () => {
   const pipeline = loadRoutingPipeline({ root });
-  assert.strictEqual(pipeline.providers.length, 19);
+  assert.strictEqual(pipeline.providers.length, 21);
   const shadowRules = getShadowrocketNonAiRules(pipeline);
   const clashRules = getClashNonAiRules(pipeline);
   assert.ok(shadowRules.includes('GEOIP,CN,DIRECT'));

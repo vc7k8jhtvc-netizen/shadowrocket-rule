@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.8.0
+ * 版本：v2.8.1
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -317,7 +317,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.8.0';
+  const scriptVersion = 'v2.8.1';
   writeLog('log', `开始生成 Clash Verge Rev 配置 (${scriptVersion})`);
 
   // ==================== 1. 订阅基础校验与节点收集 ====================
@@ -424,7 +424,7 @@ function main(config) {
     { name: "🪟 Microsoft", type: 'select', proxies: ["DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "📱 社交媒体", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "▶️ YouTube", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
-    { name: "🎬 Netflix", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "🎬 流媒体", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "✈️ Telegram", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     { name: "🔞 NSFW", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     // 兜底
@@ -478,6 +478,9 @@ function main(config) {
     // Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）
     Netflix: geositeProvider('netflix'),
     Netflix_IP: geoipProvider('netflix'),
+    // Disney+ 与 Prime Video 域名规则集（MetaCubeX geosite/disney + geosite/primevideo）
+    Disney: geositeProvider('disney'),
+    PrimeVideo: geositeProvider('primevideo'),
     Google: geositeProvider('google'),
     Google_IP: geoipProvider('google'),
     // 本仓库自维护的 NSFW 文本格式规则列表
@@ -759,8 +762,21 @@ function main(config) {
     'DOMAIN-SUFFIX,fbsbx.com,📱 社交媒体',
     'RULE-SET,TikTok,📱 社交媒体',
     'RULE-SET,YouTube,▶️ YouTube',
-    'RULE-SET,Netflix,🎬 Netflix',
-    'RULE-SET,Netflix_IP,🎬 Netflix,no-resolve',
+    'RULE-SET,Netflix,🎬 流媒体',
+    'RULE-SET,Netflix_IP,🎬 流媒体,no-resolve',
+    'DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT',
+    'RULE-SET,Disney,🎬 流媒体',
+    'RULE-SET,PrimeVideo,🎬 流媒体',
+    'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体',
+    'DOMAIN,atv-ps.amazon.com,🎬 流媒体',
+    'DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体',
+    'DOMAIN,atv-ps-eu.amazon.co.uk,🎬 流媒体',
+    'DOMAIN,atv-ps-fe.amazon.com,🎬 流媒体',
+    'DOMAIN,atv-ps-fe.amazon.co.jp,🎬 流媒体',
+    'DOMAIN,atv-ext.amazon.com,🎬 流媒体',
+    'DOMAIN,atv-ext-eu.amazon.com,🎬 流媒体',
+    'DOMAIN,atv-ext-fe.amazon.com,🎬 流媒体',
+    'DOMAIN,avodmp4s3ww-a.akamaihd.net,🎬 流媒体',
     'RULE-SET,Google,🔎 Google',
     'RULE-SET,Google_IP,🔎 Google,no-resolve',
     // NSFW 内容分流

@@ -250,6 +250,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         'snssdk.com': '127.0.0.1',
         'doubao.com': '127.0.0.1',
         'www.microsoft.com': '127.0.0.1',
+        'shanghaidisneyresort.com': '127.0.0.1',
         'china-audit.invalid': '127.0.0.1',
         'sub.china-audit.invalid': '127.0.0.1'
       },
@@ -282,6 +283,10 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.tiktok.com', '+.snssdk.com'] };
       } else if (name === 'Netflix') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.netflix.com', '+.nflxvideo.net', '+.netflix.com.edgesuite.net'] };
+      } else if (name === 'Disney') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.disneyplus.com', '+.bamgrid.com', '+.shanghaidisneyresort.com'] };
+      } else if (name === 'PrimeVideo') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.primevideo.com', '+.aiv-cdn.net'] };
       } else if (name === 'Google') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.googleapis.com', '+.google.com'] };
       } else {
@@ -319,9 +324,11 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     }
     assert(routeReady, 'Mihomo routing API did not become ready');
 
-    // Verify 🎬 Netflix and 📱 社交媒体 default to 🇸🇬 新加坡 before pinning distinct regions across groups.
-    const defaultNetflixTag = await sendProxyRequest(routeProxyPort, 'http://netflix.com/', 'netflix.com');
-    assert(defaultNetflixTag === 'SG', `Mihomo routing mismatch for Netflix default exit (netflix.com): expected SG, got ${defaultNetflixTag}`);
+    // Verify 🎬 流媒体 and 📱 社交媒体 default to 🇸🇬 新加坡 before pinning distinct regions across groups.
+    for (const streamingHost of ['netflix.com', 'disneyplus.com', 'primevideo.com']) {
+      const defaultStreamingTag = await sendProxyRequest(routeProxyPort, `http://${streamingHost}/`, streamingHost);
+      assert(defaultStreamingTag === 'SG', `Mihomo routing mismatch for streaming default exit (${streamingHost}): expected SG, got ${defaultStreamingTag}`);
+    }
     const defaultSocialTag = await sendProxyRequest(routeProxyPort, 'http://tiktok.com/', 'tiktok.com');
     assert(defaultSocialTag === 'SG', `Mihomo routing mismatch for Social default exit (tiktok.com): expected SG, got ${defaultSocialTag}`);
 
@@ -329,7 +336,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     for (const [groupName, target] of [
       ['🍎 Apple', '🏝️ 台湾'],
       ['💻 开发工具', '🏝️ 台湾'],
-      ['🎬 Netflix', '🇺🇸 美国'],
+      ['🎬 流媒体', '🇺🇸 美国'],
       ['🔎 Google', '🇯🇵 日本'],
       ['📱 社交媒体', '🇯🇵 日本'],
       ['🔞 NSFW', '🇺🇸 美国']
@@ -355,8 +362,14 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://scontent.fbcdn.net/', 'scontent.fbcdn.net', 'JP', 'Instagram fbcdn media routes to social media'],
       ['http://www.threads.net/', 'www.threads.net', 'JP', 'Threads .net routes to social media'],
       ['http://www.threads.com/', 'www.threads.com', 'JP', 'Threads .com routes to social media'],
-      ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via Netflix group'],
+      ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via streaming group'],
       ['http://netflix.com.edgesuite.net/', 'netflix.com.edgesuite.net', 'US', 'Netflix edgesuite domain is not hijacked by Microsoft'],
+      ['http://disneyplus.com/', 'disneyplus.com', 'US', 'Disney+ domain routes via streaming group'],
+      ['http://disney.api.edge.bamgrid.com/', 'disney.api.edge.bamgrid.com', 'US', 'Disney+ BAMGrid routes via streaming group'],
+      [`http://shanghaidisneyresort.com:${directSink.port}/`, `shanghaidisneyresort.com:${directSink.port}`, 'DIRECT', 'Shanghai Disney Resort routes DIRECT before Disney'],
+      ['http://primevideo.com/', 'primevideo.com', 'US', 'Prime Video domain routes via streaming group'],
+      ['http://aiv-delivery.net/', 'aiv-delivery.net', 'US', 'Prime Video aiv-delivery.net routes via streaming group'],
+      ['http://atv-ps.amazon.com/', 'atv-ps.amazon.com', 'US', 'Prime Video atv-ps.amazon.com routes via streaming group'],
       [`http://snssdk.com:${directSink.port}/`, `snssdk.com:${directSink.port}`, 'DIRECT', 'ByteDance domestic snssdk.com routes DIRECT before TikTok'],
       [`http://doubao.com:${directSink.port}/`, `doubao.com:${directSink.port}`, 'DIRECT', 'Domestic AI doubao.com routes DIRECT'],
       ['http://jnn-pa.googleapis.com/', 'jnn-pa.googleapis.com', 'JP', 'Shared Google BotGuard stays on Google'],
@@ -387,7 +400,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const actualTag = await sendProxyRequest(routeProxyPort, url, host);
       assert(actualTag === expectedTag, `Mihomo routing mismatch for ${desc} (${host}): expected ${expectedTag}, got ${actualTag}`);
     }
-    logger.success('Mihomo runtime matches DOMAIN-WILDCARD, AI, Netflix, Google, Direct and Adult.list rules accurately');
+    logger.success('Mihomo runtime matches DOMAIN-WILDCARD, AI, Streaming, Google, Direct and Adult.list rules accurately');
   } catch (error) {
     logger.error(logs);
     throw error;
