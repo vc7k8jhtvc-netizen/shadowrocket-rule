@@ -31,31 +31,20 @@
     {
       "id": "china-ai",
       "shadowrocketHeading": "国内 AI",
-      "shadowrocketComments": ["DeepSeek 保持直连。"],
+      "shadowrocketComments": ["DeepSeek / 豆包 / 火山引擎 / MiniMax 等国内 AI 保持直连。"],
       "entries": [
-        { "kind": "inline", "rule": "DOMAIN-SUFFIX,deepseek.com,DIRECT" }
+        { "kind": "inline", "rule": "DOMAIN-SUFFIX,deepseek.com,DIRECT" },
+        { "kind": "inline", "rule": "DOMAIN-SUFFIX,doubao.com,DIRECT" },
+        { "kind": "inline", "rule": "DOMAIN-SUFFIX,volcengine.com,DIRECT" },
+        { "kind": "inline", "rule": "DOMAIN-SUFFIX,minimaxi.com,DIRECT" }
       ]
     }
   ],
   "postAi": [
     {
-      "id": "system-and-dev",
-      "shadowrocketHeading": "系统与开发",
+      "id": "dev-tools",
+      "shadowrocketHeading": "开发工具",
       "groups": [
-        {
-          "shadowrocketComment": "Apple",
-          "clashComment": "Apple 与 Microsoft 生态服务",
-          "entries": [
-            { "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple", "noResolve": true },
-            { "kind": "domain-set", "provider": "Apple_Domain", "policy": "🍎 Apple" }
-          ]
-        },
-        {
-          "shadowrocketComment": "Microsoft",
-          "entries": [
-            { "kind": "rule-set", "provider": "Microsoft", "policy": "🪟 Microsoft", "noResolve": true }
-          ]
-        },
         {
           "shadowrocketComment": "开发工具与常用资料（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等）",
           "clashComment": "开发工具与技术资料站点",
@@ -92,6 +81,8 @@
         {
           "shadowrocketComment": "字节跳动（中国大陆）",
           "entries": [
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,snssdk.com,DIRECT" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,bytedapm.com,DIRECT" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,bytedance.com,DIRECT" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,bytedance.net,DIRECT" }
           ]
@@ -145,14 +136,34 @@
       ]
     },
     {
+      "id": "system-ecosystems",
+      "shadowrocketHeading": "系统生态",
+      "groups": [
+        {
+          "shadowrocketComment": "Apple",
+          "clashComment": "Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持；Domain 规则集优先）",
+          "entries": [
+            { "kind": "domain-set", "provider": "Apple_Domain", "policy": "🍎 Apple" },
+            { "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple", "noResolve": true }
+          ]
+        },
+        {
+          "shadowrocketComment": "Microsoft",
+          "entries": [
+            { "kind": "rule-set", "provider": "Microsoft", "policy": "🪟 Microsoft", "noResolve": true }
+          ]
+        }
+      ]
+    },
+    {
       "id": "china",
       "shadowrocketHeading": "中国大陆",
       "groups": [
         {
           "clashComment": "中国大陆规则集、境内 IP 直连及最终兜底策略",
           "entries": [
-            { "kind": "rule-set", "provider": "China", "policy": "DIRECT", "noResolve": true },
             { "kind": "domain-set", "provider": "China_Domain", "policy": "DIRECT" },
+            { "kind": "rule-set", "provider": "China", "policy": "DIRECT", "noResolve": true },
             { "kind": "inline", "rule": "GEOIP,CN,DIRECT" }
           ]
         }

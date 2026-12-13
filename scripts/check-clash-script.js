@@ -37,6 +37,9 @@ const direct = context.main(JSON.parse(JSON.stringify(directInput)));
 assert(JSON.stringify(direct['proxy-groups'].map(item => item.name)) === JSON.stringify(expectedOrder), 'proxy group display order');
 assert(!group(direct, '🛑 广告拦截'), 'legacy Advertising group must be absent');
 assert(group(direct, '🤖 AI').proxies[0] === '🇸🇬 新加坡', 'AI default');
+assert(JSON.stringify(group(direct, '🤖 AI').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🏝️ 台湾', '🇭🇰 香港', '🚀 默认代理', '👆 手动选择']), 'AI group options');
+assert(group(direct, '📱 社交媒体').proxies[0] === '🇸🇬 新加坡', 'Social media default');
+assert(JSON.stringify(group(direct, '📱 社交媒体').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Social media group options');
 assert(group(direct, '🎬 Netflix').proxies[0] === '🇸🇬 新加坡', 'Netflix default');
 assert(JSON.stringify(group(direct, '🎬 Netflix').proxies) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Netflix group options');
 assert(!group(direct, '🧩 自定义'), 'removed Custom group must be absent');
@@ -80,13 +83,19 @@ assert(direct.rules.includes('RULE-SET,Netflix,🎬 Netflix,no-resolve'), 'Netfl
 assert(direct.rules.includes('RULE-SET,Adult,🔞 NSFW,no-resolve'), 'Adult routing rule missing');
 assert(direct.rules[direct.rules.length - 1] === 'MATCH,🐟 漏网之鱼', 'MATCH must route to fallback');
 
+const githubIndex = direct.rules.indexOf('RULE-SET,GitHub,💻 开发工具,no-resolve');
 const youtubeIndex = direct.rules.indexOf('RULE-SET,YouTube,▶️ YouTube,no-resolve');
 const netflixIndex = direct.rules.indexOf('RULE-SET,Netflix,🎬 Netflix,no-resolve');
 const googleIndex = direct.rules.indexOf('RULE-SET,Google,🔎 Google,no-resolve');
 const adultIndex = direct.rules.indexOf('RULE-SET,Adult,🔞 NSFW,no-resolve');
 const chinaIndex = direct.rules.indexOf('RULE-SET,China,DIRECT,no-resolve');
-assert(youtubeIndex > 0 && youtubeIndex < netflixIndex && netflixIndex < googleIndex && googleIndex < adultIndex && adultIndex < chinaIndex,
-  'YouTube/Netflix/Google/Adult/China order');
+assert(githubIndex > 0 && githubIndex < youtubeIndex && youtubeIndex < netflixIndex && netflixIndex < googleIndex && googleIndex < adultIndex && adultIndex < chinaIndex,
+  'GitHub/YouTube/Netflix/Google/Adult/China order');
+const tiktokIndex = direct.rules.indexOf('RULE-SET,TikTok,📱 社交媒体,no-resolve');
+for (const byteRule of ['DOMAIN-SUFFIX,snssdk.com,DIRECT', 'DOMAIN-SUFFIX,bytedapm.com,DIRECT']) {
+  const idx = direct.rules.indexOf(byteRule);
+  assert(idx > 0 && idx < tiktokIndex, byteRule + ' must precede TikTok');
+}
 
 assert(group(direct, '🇺🇸 美国').proxies.includes('United States | US-01'), 'US node matching');
 assert(!group(direct, '👆 手动选择').proxies.includes('🇺🇸 US-EXTRA'), 'all-node filter');
@@ -124,11 +133,14 @@ for (const rule of direct.rules) {
   const name = rule.split(',')[1];
   assert(ruleSetNames.has(name), `missing rule provider: ${name}`);
 }
+const appleDomainIndex = direct.rules.indexOf('RULE-SET,Apple_Domain,🍎 Apple');
 const appleIndex = direct.rules.indexOf('RULE-SET,Apple,🍎 Apple,no-resolve');
-const fallbackIndex = direct.rules.indexOf('MATCH,🐟 漏网之鱼');
+const microsoftIndex = direct.rules.indexOf('RULE-SET,Microsoft,🪟 Microsoft,no-resolve');
 const chinaDomainIndex = direct.rules.indexOf('RULE-SET,China_Domain,DIRECT');
-assert(appleIndex > 0 && appleIndex < googleIndex, 'AI/Apple/Google order');
-assert(chinaIndex < chinaDomainIndex && chinaDomainIndex < fallbackIndex, 'China/China_Domain/fallback order');
+const fallbackIndex = direct.rules.indexOf('MATCH,🐟 漏网之鱼');
+assert(adultIndex < appleDomainIndex && appleDomainIndex < appleIndex && appleIndex < microsoftIndex && microsoftIndex < chinaDomainIndex,
+  'Adult/Apple_Domain/Apple/Microsoft/China_Domain order');
+assert(chinaDomainIndex < chinaIndex && chinaIndex < fallbackIndex, 'China_Domain/China/fallback order');
 assert(direct['rule-providers'].China_Domain.url.endsWith('/Clash/China/China_Domain.yaml'), 'China domain rule-provider source');
 assert(direct['rule-providers'].China_Domain.path === './rule_providers/China_Domain.yaml', 'China domain rule-provider path');
 assert(!direct.rules.includes('GEOIP,CN,DIRECT,no-resolve'), 'Clash GEOIP rule must not use no-resolve');

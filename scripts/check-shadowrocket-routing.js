@@ -41,7 +41,7 @@ const expectedDefaults = {
   '🔎 Google': '🚀 默认代理',
   '💻 开发工具': '🚀 默认代理',
   '🪟 Microsoft': 'DIRECT',
-  '📱 社交媒体': '🚀 默认代理',
+  '📱 社交媒体': '🇸🇬 新加坡',
   '▶️ YouTube': '🚀 默认代理',
   '🎬 Netflix': '🇸🇬 新加坡',
   '✈️ Telegram': '🚀 默认代理'
@@ -51,6 +51,8 @@ for (const [name, expected] of Object.entries(expectedDefaults)) {
 }
 
 assert(JSON.stringify(groups.get('🎬 Netflix').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Netflix group options changed unexpectedly');
+assert(JSON.stringify(groups.get('📱 社交媒体').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇭🇰 香港', '🏝️ 台湾', '🇯🇵 日本', '🇺🇸 美国', '🚀 默认代理', '👆 手动选择']), 'Social media group options changed unexpectedly');
+assert(JSON.stringify(groups.get('🤖 AI').filter(x => !x.includes('='))) === JSON.stringify(['🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '🏝️ 台湾', '🇭🇰 香港', '🚀 默认代理', '👆 手动选择']), 'AI group options changed unexpectedly');
 assert(JSON.stringify(groups.get('🔞 NSFW').filter(x => !x.includes('='))) === JSON.stringify(['🚀 默认代理', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择']), 'NSFW group options changed unexpectedly');
 const fullChoiceGroups = configuredGroups.filter(group => group.kind === 'fixed').map(group => group.name);
 for (const name of fullChoiceGroups) {
@@ -147,12 +149,13 @@ assert(JSON.stringify(rules.slice(-terminalRules.length)) === JSON.stringify(ter
 
 // Verify full non-AI pipeline ordering plus key AI anchors.
 const expectedNonAi = getShadowrocketNonAiRules(pipeline);
+const preAiCount = pipeline.preAi.reduce((count, stage) => count + stage.entries.length, 0);
 const requiredOrder = [
-  ...expectedNonAi.slice(0, 2),
+  ...expectedNonAi.slice(0, preAiCount),
   'DOMAIN-SUFFIX,chatgpt.com,🤖 AI',
   'DOMAIN-SUFFIX,gemini.google,🤖 AI',
   'DOMAIN-SUFFIX,grok.com,🤖 AI',
-  ...expectedNonAi.slice(2)
+  ...expectedNonAi.slice(preAiCount)
 ];
 let previous = -1;
 for (const marker of requiredOrder) {

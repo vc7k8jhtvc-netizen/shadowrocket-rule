@@ -245,6 +245,8 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       mode: 'rule',
       hosts: {
         'canva.cn': '127.0.0.1',
+        'snssdk.com': '127.0.0.1',
+        'doubao.com': '127.0.0.1',
         'china-audit.invalid': '127.0.0.1',
         'sub.china-audit.invalid': '127.0.0.1'
       },
@@ -265,10 +267,14 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid'] };
       } else if (name === 'China_Domain') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.china-audit.invalid'] };
+      } else if (name === 'Microsoft') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,edgesuite.net'] };
       } else if (name === 'Twitter') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,x.com'] };
+      } else if (name === 'TikTok') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,tiktok.com', 'DOMAIN-SUFFIX,snssdk.com'] };
       } else if (name === 'Netflix') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,netflix.com', 'DOMAIN-SUFFIX,nflxvideo.net'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,netflix.com', 'DOMAIN-SUFFIX,nflxvideo.net', 'DOMAIN-SUFFIX,netflix.com.edgesuite.net'] };
       } else if (name === 'Google') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'classical', payload: ['DOMAIN-SUFFIX,googleapis.com', 'DOMAIN-SUFFIX,google.com'] };
       } else {
@@ -304,9 +310,11 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     }
     assert(routeReady, 'Mihomo routing API did not become ready');
 
-    // Verify 🎬 Netflix defaults to 🇸🇬 新加坡 before pinning distinct regions across groups.
+    // Verify 🎬 Netflix and 📱 社交媒体 default to 🇸🇬 新加坡 before pinning distinct regions across groups.
     const defaultNetflixTag = await sendProxyRequest(routeProxyPort, 'http://netflix.com/', 'netflix.com');
     assert(defaultNetflixTag === 'SG', `Mihomo routing mismatch for Netflix default exit (netflix.com): expected SG, got ${defaultNetflixTag}`);
+    const defaultSocialTag = await sendProxyRequest(routeProxyPort, 'http://tiktok.com/', 'tiktok.com');
+    assert(defaultSocialTag === 'SG', `Mihomo routing mismatch for Social default exit (tiktok.com): expected SG, got ${defaultSocialTag}`);
 
     // Pin distinct regions on non-AI groups so each policy decision produces a distinct tag.
     for (const [groupName, target] of [
@@ -331,6 +339,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://grok.x.com/', 'grok.x.com', 'SG', 'Grok x.com precedes Twitter'],
       ['http://x.com/', 'x.com', 'JP', 'Twitter x.com remains social media'],
       ['http://nflxvideo.net/', 'nflxvideo.net', 'US', 'Netflix media domain routes via Netflix group'],
+      ['http://netflix.com.edgesuite.net/', 'netflix.com.edgesuite.net', 'US', 'Netflix edgesuite domain is not hijacked by Microsoft'],
+      [`http://snssdk.com:${directSink.port}/`, `snssdk.com:${directSink.port}`, 'DIRECT', 'ByteDance domestic snssdk.com routes DIRECT before TikTok'],
+      [`http://doubao.com:${directSink.port}/`, `doubao.com:${directSink.port}`, 'DIRECT', 'Domestic AI doubao.com routes DIRECT'],
       ['http://jnn-pa.googleapis.com/', 'jnn-pa.googleapis.com', 'JP', 'Shared Google BotGuard stays on Google'],
       ['http://waa-pa.clients6.google.com/', 'waa-pa.clients6.google.com', 'JP', 'Shared Google WAA stays on Google'],
       ['http://r.jina.ai/', 'r.jina.ai', 'SG', 'Jina migrated AI search routes to AI'],

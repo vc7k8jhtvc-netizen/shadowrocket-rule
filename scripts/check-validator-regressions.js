@@ -299,7 +299,7 @@ async function runSuite(eol, semaphore) {
   async function runShadowrocketAndYoutubeMutations() {
     const ws = createWorkspace(fixtures, contentsByFile, eol);
     try {
-      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '# ===== 系统与开发 =====\n', 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list,🤖 AI\n\n# ===== 系统与开发 =====\n'));
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '# ===== 开发工具 =====\n', 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list,🤖 AI\n\n# ===== 开发工具 =====\n'));
       await check(ws, 'check-shadowrocket-routing.js', [], 1, 'removed OpenAI_Voice.list must be absent');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,grok.me,🤖 AI\n', ''));
       await check(ws, 'sync-ai-rules.js', ['--check'], 1, 'Shadowrocket_Routing.conf');
@@ -381,6 +381,16 @@ async function runSuite(eol, semaphore) {
       await Promise.all([
         check(ws, 'check-shadowrocket-routing.js', [], 1, 'rule order regression'),
         check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,snssdk.com,DIRECT\n', '').replace('RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\n', 'RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Shadowrocket/TikTok/TikTok.list,📱 社交媒体\nDOMAIN-SUFFIX,snssdk.com,DIRECT\n'));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, 'rule order regression'),
+        check(ws, 'check-dual-client.js', [], 1, 'Shadowrocket non-AI rule sequence drift')
+      ]);
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '📱 社交媒体 = select,🇸🇬 新加坡,🇭🇰 香港,', '📱 社交媒体 = select,🚀 默认代理,🇭🇰 香港,'));
+      await Promise.all([
+        check(ws, 'check-shadowrocket-routing.js', [], 1, '📱 社交媒体 default changed'),
+        check(ws, 'check-dual-client.js', [], 1, 'proxy group drift between clients: 📱 社交媒体')
       ]);
       const pool = '👆 手动选择 = select,';
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, pool, pool + 'missing-policy,'));

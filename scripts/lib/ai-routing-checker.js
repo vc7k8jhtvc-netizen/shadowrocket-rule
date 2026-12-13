@@ -166,6 +166,8 @@ function checkAiRouting(context, aiRules) {
     assert(first !== -1 && last !== -1, name + ' Claude rules missing');
     const grokLast = rules.indexOf(grokLastRule);
     assert(grokLast !== -1 && first > grokLast, name + ' Claude rules must follow Grok');
+    const github = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/GitHub\/GitHub\.list|,GitHub,💻 开发工具)/.test(rule));
+    assert(github !== -1 && github > last, name + ' Claude rules must precede GitHub, Apple and China/fallback');
     const apple = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/Apple\/Apple\.list|,Apple,🍎 Apple)/.test(rule));
     assert(apple !== -1 && apple > last, name + ' Claude rules must precede Apple and China/fallback');
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(claudeRules),
@@ -191,11 +193,13 @@ function checkAiRouting(context, aiRules) {
   }
 
   for (const [name, rules] of clients) {
+    const github = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/GitHub\/GitHub\.list|,GitHub,💻 开发工具)/.test(rule));
+    assert(github !== -1, name + ' GitHub routing rule missing');
     const apple = rules.findIndex(rule => rule.startsWith('RULE-SET,') && /(?:\/Apple\/Apple\.list|,Apple,🍎 Apple)/.test(rule));
     assert(apple !== -1, name + ' Apple routing rule missing');
     for (const rule of migratedAiRules) {
       const index = rules.indexOf(rule);
-      assert(index !== -1 && index < apple, name + ' AI-migrated rule must precede Apple: ' + rule);
+      assert(index !== -1 && index < github && index < apple, name + ' AI-migrated rule must precede GitHub and Apple: ' + rule);
     }
     const actualCanva = rules.filter(rule => /^DOMAIN-SUFFIX,(?:canva|my\.canvasite\.)/i.test(rule));
     assert(JSON.stringify(actualCanva) === JSON.stringify(expectedCanvaRules),
@@ -205,7 +209,7 @@ function checkAiRouting(context, aiRules) {
     const claudeLast = rules.indexOf(claudeRules[claudeRules.length - 1]);
     assert(first !== -1 && last !== -1, name + ' Canva rules missing');
     assert(claudeLast !== -1 && first > claudeLast, name + ' Canva rules must follow Claude');
-    assert(apple > last, name + ' Canva rules must precede Apple and China/fallback');
+    assert(github > last && apple > last, name + ' Canva rules must precede GitHub, Apple and China/fallback');
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(expectedCanvaRules),
       name + ' Canva rules must remain contiguous');
   }

@@ -417,12 +417,12 @@ function main(config) {
     { name: "🚀 默认代理", type: 'select', proxies: ["🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     allNodesGroup,
     // 业务分组
-    { name: "🤖 AI", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
+    { name: "🤖 AI", type: 'select', proxies: ["🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🏝️ 台湾","🇭🇰 香港","🚀 默认代理","👆 手动选择"] },
     { name: "🍎 Apple", type: 'select', proxies: ["DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "🔎 Google", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     { name: "💻 开发工具", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     { name: "🪟 Microsoft", type: 'select', proxies: ["DIRECT","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
-    { name: "📱 社交媒体", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
+    { name: "📱 社交媒体", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "▶️ YouTube", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
     { name: "🎬 Netflix", type: 'select', proxies: ["🇸🇬 新加坡","🇭🇰 香港","🏝️ 台湾","🇯🇵 日本","🇺🇸 美国","🚀 默认代理","👆 手动选择"] },
     { name: "✈️ Telegram", type: 'select', proxies: ["🚀 默认代理","🇭🇰 香港","🏝️ 台湾","🇸🇬 新加坡","🇯🇵 日本","🇺🇸 美国","👆 手动选择"] },
@@ -513,6 +513,9 @@ function main(config) {
     // 局域网及高优先级直连
     'RULE-SET,Lan,DIRECT,no-resolve',
     'DOMAIN-SUFFIX,deepseek.com,DIRECT',
+    'DOMAIN-SUFFIX,doubao.com,DIRECT',
+    'DOMAIN-SUFFIX,volcengine.com,DIRECT',
+    'DOMAIN-SUFFIX,minimaxi.com,DIRECT',
     // <<< END ROUTING PRE-AI <<<
     // >>> BEGIN AI RULES (generated from rules/ai-rules.json; run `node scripts/sync-ai-rules.js`) >>>
     // OpenAI / ChatGPT
@@ -694,10 +697,6 @@ function main(config) {
     'DOMAIN-SUFFIX,canvastatus.com,🤖 AI',
     // <<< END AI RULES <<<
     // >>> BEGIN ROUTING POST-AI (generated from rules/routing-pipeline.json) >>>
-    // Apple 与 Microsoft 生态服务
-    'RULE-SET,Apple,🍎 Apple,no-resolve',
-    'RULE-SET,Apple_Domain,🍎 Apple',
-    'RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
     // 开发工具与技术资料站点
     'RULE-SET,GitHub,💻 开发工具,no-resolve',
     'DOMAIN-SUFFIX,docker.io,💻 开发工具',
@@ -715,6 +714,8 @@ function main(config) {
     'DOMAIN-SUFFIX,greasyfork.org,💻 开发工具',
     // 即时通讯与字节跳动国内服务直连（置于 TikTok 前以防误走代理）
     'RULE-SET,Telegram,✈️ Telegram,no-resolve',
+    'DOMAIN-SUFFIX,snssdk.com,DIRECT',
+    'DOMAIN-SUFFIX,bytedapm.com,DIRECT',
     'DOMAIN-SUFFIX,bytedance.com,DIRECT',
     'DOMAIN-SUFFIX,bytedance.net,DIRECT',
     // 社交媒体、流媒体与 Google 搜索
@@ -726,9 +727,13 @@ function main(config) {
     'RULE-SET,Google,🔎 Google,no-resolve',
     // NSFW 内容分流
     'RULE-SET,Adult,🔞 NSFW,no-resolve',
+    // Apple 与 Microsoft 生态服务（置于海外代理分组之后以防公共 CDN 规则劫持；Domain 规则集优先）
+    'RULE-SET,Apple_Domain,🍎 Apple',
+    'RULE-SET,Apple,🍎 Apple,no-resolve',
+    'RULE-SET,Microsoft,🪟 Microsoft,no-resolve',
     // 中国大陆规则集、境内 IP 直连及最终兜底策略
-    'RULE-SET,China,DIRECT,no-resolve',
     'RULE-SET,China_Domain,DIRECT',
+    'RULE-SET,China,DIRECT,no-resolve',
     'GEOIP,CN,DIRECT',
     'MATCH,🐟 漏网之鱼'
     // <<< END ROUTING POST-AI <<<

@@ -177,7 +177,12 @@ test('routing-pipeline-loader enforces entry kinds, inline syntax, unused provid
     assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-domain.json', badDomain) }), /invalid inline domain rule/);
 
     const mismatchKind = JSON.parse(JSON.stringify(base));
-    mismatchKind.postAi[0].groups[0].entries[1].kind = 'rule-set';
+    const domainSetEntry = mismatchKind.postAi
+      .flatMap(stage => stage.groups)
+      .flatMap(group => group.entries)
+      .find(entry => entry.kind === 'domain-set');
+    assert.ok(domainSetEntry, 'expected at least one domain-set entry in routing-pipeline.json');
+    domainSetEntry.kind = 'rule-set';
     assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('mismatch.json', mismatchKind) }), /must use classical or self-text provider/);
 
     const unused = JSON.parse(JSON.stringify(base));
