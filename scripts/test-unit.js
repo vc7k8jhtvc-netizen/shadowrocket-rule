@@ -11,7 +11,8 @@ const { activeLines, extractSection, listSectionNames, parseProxyGroups } = requ
 const { replaceBlock } = require('./lib/block-sync');
 const { matchDomainRule, matchFirstRule, parseAiRule, sampleHostForRule } = require('./lib/domain-format-validator');
 const { loadAiRules } = require('./lib/ai-rules-loader');
-const { getClashNonAiRules, getShadowrocketNonAiRules, loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
+const { loadProxyGroups } = require('./lib/proxy-groups-loader');
+const { getClashNonAiRules, getShadowrocketNonAiRules, jsSingleQuote, loadRoutingPipeline, renderClashProviderBase } = require('./lib/routing-pipeline-loader');
 
 const root = path.resolve(__dirname, '..');
 const logger = new Logger('[unit-tests]');
@@ -131,6 +132,132 @@ test('Clash_Verge_Rev_Script top-level helpers and dependency edge cases', () =>
     proxies: [node],
     dns: { enable: true, nameserver: ['https://1.1.1.1/dns-query#DIRECT&ProxyTwo'] }
   }), /多个代理策略段/);
+});
+
+test('proxy-groups-loader validates cycles and regex filters', () => {
+  const loaded = loadProxyGroups({ root });
+  assert.strictEqual(loaded.groups.length, 18);
+  assert.ok(loaded.allowedPolicies.has('🚀 默认代理'));
+
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-groups-unit-'));
+  try {
+    const baseSpec = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'proxy-groups.json'), 'utf8'));
+    const cycleSpec = JSON.parse(JSON.stringify(baseSpec));
+    cycleSpec.sections[0].groups[0].proxies = ['🤖 AI', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国', '👆 手动选择'];
+    const cyclePath = path.join(temp, 'cycle.json');
+    fs.writeFileSync(cyclePath, JSON.stringify(cycleSpec), 'utf8');
+    assert.throws(() => loadProxyGroups({ root, sourcePath: cyclePath }), /proxy group cycle detected/);
+
+    const badRegexSpec = JSON.parse(JSON.stringify(baseSpec));
+    badRegexSpec.sections[0].groups[1].filter = '[unclosed';
+    const badRegexPath = path.join(temp, 'bad-regex.json');
+    fs.writeFileSync(badRegexPath, JSON.stringify(badRegexSpec), 'utf8');
+    assert.throws(() => loadProxyGroups({ root, sourcePath: badRegexPath }), /invalid node filter/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('routing-pipeline-loader enforces entry kinds, inline syntax, unused providers, and safe escaping', () => {
+  assert.strictEqual(jsSingleQuote("a'b\\c\nd"), "'a\\'b\\\\c\\nd'");
+  const pipeline = loadRoutingPipeline({ root });
+  assert.strictEqual(renderClashProviderBase(pipeline), `  const blackmatrix = '${pipeline.blackmatrixBase}';`);
+
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pipeline-unit-'));
+  try {
+    const base = JSON.parse(fs.readFileSync(path.join(root, 'rules', 'routing-pipeline.json'), 'utf8'));
+    const writePipeline = (name, obj) => {
+      const target = path.join(temp, name);
+      fs.writeFileSync(target, JSON.stringify(obj), 'utf8');
+      return target;
+    };
+
+    const badDomain = JSON.parse(JSON.stringify(base));
+    badDomain.preAi[1].entries[0].rule = 'DOMAIN-SUFFIX,not valid host,DIRECT';
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-domain.json', badDomain) }), /invalid inline domain rule/);
+
+    const mismatchKind = JSON.parse(JSON.stringify(base));
+    mismatchKind.postAi[0].groups[0].entries[1].kind = 'rule-set';
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('mismatch.json', mismatchKind) }), /must use classical or self-text provider/);
+
+    const unused = JSON.parse(JSON.stringify(base));
+    unused.providers.push({ id: 'UnusedProvider', kind: 'blackmatrix-classical', source: 'UnusedProvider' });
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('unused.json', unused) }), /unused provider/);
+
+    const badTerminal = JSON.parse(JSON.stringify(base));
+    badTerminal.terminal.clash = ['MATCH,MissingGroup'];
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-terminal.json', badTerminal) }), /unknown policy/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('block-sync rejects indented or inline-suffixed markers', () => {
+  const begin = '# >>> BEGIN >>>';
+  const end = '# <<< END <<<';
+  assert.throws(() => replaceBlock('  ' + begin + '\nold\n' + end, begin, end, 'new', 'indented'), /missing generated-block begin marker/);
+  assert.throws(() => replaceBlock(begin + ' extra\nold\n' + end, begin, end, 'new', 'trailing'), /missing generated-block begin marker/);
+});
+
+test('conf-parser handles trailing whitespace on section headers', () => {
+  const sample = '[General]   \ninclude = WestData.conf\n[Rule]\t\nGEOIP,CN,DIRECT\n';
+  assert.deepStrictEqual(listSectionNames(sample), ['General', 'Rule']);
+  assert.deepStrictEqual(activeLines(extractSection(sample, 'General')), ['include = WestData.conf']);
+});
+
+test('domain-format-validator rejects TLD wildcards while keeping valid wildcards', () => {
+  assert.strictEqual(parseAiRule('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI', 'gemini').type, 'DOMAIN-WILDCARD');
+  assert.strictEqual(parseAiRule('DOMAIN-WILDCARD,*.example.com,🤖 AI', 'openai').type, 'DOMAIN-WILDCARD');
+  assert.throws(() => parseAiRule('DOMAIN-WILDCARD,*.com,🤖 AI', 'openai'), /unsupported AI rule syntax/);
+  assert.throws(() => parseAiRule('DOMAIN-WILDCARD,example.*,🤖 AI', 'openai'), /unsupported AI rule syntax/);
+});
+
+test('ai-rules-loader detects wildcard shadowing', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-wildcard-unit-'));
+  try {
+    const suffixShadowsWildcard = path.join(temp, 'suffix-wildcard.json');
+    fs.writeFileSync(suffixShadowsWildcard, JSON.stringify({
+      sections: [{ id: 's1', title: 'S1', rules: ['DOMAIN-SUFFIX,example.com,🤖 AI', 'DOMAIN-WILDCARD,*.example.com,🤖 AI'] }]
+    }), 'utf8');
+    assert.throws(() => loadAiRules({ root, sourcePath: suffixShadowsWildcard }), /redundant shadowed AI rule/);
+
+    const wildcardShadowsDomain = path.join(temp, 'wildcard-domain.json');
+    fs.writeFileSync(wildcardShadowsDomain, JSON.stringify({
+      sections: [{ id: 's1', title: 'S1', rules: ['DOMAIN-WILDCARD,*-ai.example.com,🤖 AI', 'DOMAIN,us-ai.example.com,DIRECT'] }]
+    }), 'utf8');
+    assert.throws(() => loadAiRules({ root, sourcePath: wildcardShadowsDomain }), /shadowed AI rule order/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('Clash_Verge_Rev_Script normalizes dot segments and rejects array/empty-string dependencies', () => {
+  const { context: ctx } = loadClashScript({ root, console: { log() {}, warn() {}, error() {} } });
+  assert.strictEqual(ctx.normalizeRulePath('./rule_providers/a/../China.yaml'), 'rule_providers/china.yaml');
+  assert.strictEqual(ctx.normalizeRulePath('./rule_providers/./China.yaml'), 'rule_providers/china.yaml');
+
+  const node = testNode('Hong Kong | HK-01', 1);
+  assert.throws(() => ctx.main({ proxies: [node], listeners: [[]] }), /listeners 格式无效/);
+  assert.throws(() => ctx.main({ proxies: [node], tunnels: [[]] }), /tunnels 格式无效/);
+  assert.throws(() => ctx.main({ proxies: [node], 'proxy-providers': { Bad: [] } }), /Provider 格式无效/);
+  assert.throws(() => ctx.main({ proxies: [{ ...node, 'dialer-proxy': '' }] }), /无效策略/);
+  assert.throws(() => ctx.main({
+    proxies: [node],
+    'proxy-providers': { WestData: { type: 'http', url: 'https://example.invalid/sub', proxy: '' } }
+  }), /无效策略/);
+});
+
+test('logger respects DEBUG environment variable', () => {
+  const prev = process.env.DEBUG;
+  try {
+    process.env.DEBUG = '1';
+    assert.strictEqual(new Logger('[test]').verbose, true);
+    process.env.DEBUG = '0';
+    assert.strictEqual(new Logger('[test]').verbose, false);
+  } finally {
+    if (prev === undefined) delete process.env.DEBUG;
+    else process.env.DEBUG = prev;
+  }
 });
 
 let passed = 0;

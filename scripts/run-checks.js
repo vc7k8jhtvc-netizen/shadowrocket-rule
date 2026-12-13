@@ -12,6 +12,28 @@ const { REQUIRED_FILES, TASKS, getCheckPlan, validateCheckPlan } = require('./li
 const root = path.resolve(__dirname, '..');
 const logger = new Logger('[check-runner]');
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'private', '.private']);
+const DEFAULT_CONCURRENCY = Math.min(8, Math.max(2, os.cpus().length));
+
+function formatSeconds(startMs) {
+  return ((Date.now() - startMs) / 1000).toFixed(2) + 's';
+}
+
+async function runPool(items, limit, worker) {
+  const concurrency = Math.max(1, Math.min(limit || DEFAULT_CONCURRENCY, items.length || 1));
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runNext() {
+    while (true) {
+      const current = nextIndex++;
+      if (current >= items.length) return;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, runNext));
+  return results;
+}
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -57,34 +79,53 @@ function listJavaScriptFiles(current = root) {
   return files.sort();
 }
 
-function checkJavaScriptSyntax() {
+function runNodeCheck(file) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, ['--check', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let spawnError = null;
+    child.stdout.on('data', chunk => { stdout += chunk.toString(); });
+    child.stderr.on('data', chunk => { stderr += chunk.toString(); });
+    child.on('error', error => { spawnError = error; });
+    child.on('close', code => { resolve({ file, code, stdout, stderr, spawnError }); });
+  });
+}
+
+async function checkJavaScriptSyntax() {
+  const startedAt = Date.now();
   const files = listJavaScriptFiles();
-  for (const file of files) {
-    const result = spawnSync(process.execPath, ['--check', file], { cwd: root, encoding: 'utf8' });
-    if (result.status !== 0) {
-      const detail = (result.stdout || '') + (result.stderr || '') || (result.error && result.error.message) || 'unknown syntax error';
-      throw new Error('JavaScript syntax check failed for ' + path.relative(root, file) + '\n' + detail.trim());
+  const results = await runPool(files, DEFAULT_CONCURRENCY, runNodeCheck);
+  for (const result of results) {
+    if (result.spawnError || result.code !== 0) {
+      const detail = (result.stdout || '') + (result.stderr || '') || (result.spawnError && result.spawnError.message) || 'unknown syntax error';
+      throw new Error('JavaScript syntax check failed for ' + path.relative(root, result.file) + '\n' + detail.trim());
     }
   }
-  logger.success('JavaScript syntax valid (' + files.length + ' files)');
+  logger.success('JavaScript syntax valid (' + files.length + ' files, ' + formatSeconds(startedAt) + ')');
   return files.length;
 }
 
-function runTaskSerial(task) {
+function runTaskSerial(task, envOverrides) {
+  const startedAt = Date.now();
+  const env = envOverrides && envOverrides[task.id] ? { ...process.env, ...envOverrides[task.id] } : process.env;
   const result = spawnSync(task.command.file, task.command.args, {
     cwd: root,
-    env: process.env,
+    env,
     stdio: 'inherit'
   });
   if (result.error) throw new Error(task.label + ' failed to start: ' + result.error.message);
   if (result.status !== 0) throw new Error(task.label + ' failed with exit code ' + result.status);
+  return Date.now() - startedAt;
 }
 
-function runTaskCaptured(task) {
+function runTaskCaptured(task, envOverrides) {
   return new Promise(resolve => {
+    const startedAt = Date.now();
+    const env = envOverrides && envOverrides[task.id] ? { ...process.env, ...envOverrides[task.id] } : process.env;
     const child = spawn(task.command.file, task.command.args, {
       cwd: root,
-      env: process.env,
+      env,
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let stdout = '';
@@ -94,21 +135,24 @@ function runTaskCaptured(task) {
     child.stderr.on('data', chunk => { stderr += chunk.toString(); });
     child.on('error', error => { spawnError = error; });
     child.on('close', code => {
-      resolve({ task, code, stdout, stderr, spawnError });
+      resolve({ task, code, stdout, stderr, spawnError, durationMs: Date.now() - startedAt });
     });
   });
 }
 
-async function runTasks(tasks, parallel) {
+async function runTasks(tasks, parallel, envOverrides = {}) {
   if (!parallel) {
-    for (const task of tasks) runTaskSerial(task);
+    for (const task of tasks) {
+      const durationMs = runTaskSerial(task, envOverrides);
+      logger.info('[' + task.label + '] finished in ' + (durationMs / 1000).toFixed(2) + 's');
+    }
     return;
   }
 
-  const results = await Promise.all(tasks.map(runTaskCaptured));
+  const results = await runPool(tasks, DEFAULT_CONCURRENCY, task => runTaskCaptured(task, envOverrides));
   const failures = [];
   for (const result of results) {
-    logger.info('----- ' + result.task.label + ' -----');
+    logger.info('----- ' + result.task.label + ' (' + (result.durationMs / 1000).toFixed(2) + 's) -----');
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     if (result.spawnError || result.code !== 0) failures.push(result);
@@ -161,19 +205,21 @@ function runChecked(file, args, env, label) {
   if (result.status !== 0) throw new Error(label + ' failed with exit code ' + result.status);
 }
 
-function runMihomo(mihomoBin) {
+function runMihomo(mihomoBin, preGeneratedConfigPath) {
   const executable = resolveExecutable(mihomoBin);
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadowrocket-check-'));
-  const configPath = path.join(tempDir, 'generated-mihomo.json');
+  const tempDir = preGeneratedConfigPath ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'shadowrocket-check-'));
+  const configPath = preGeneratedConfigPath || path.join(tempDir, 'generated-mihomo.json');
   try {
-    runChecked(process.execPath, [path.join(root, 'scripts', 'check-clash-script.js'), path.join(root, 'Clash_Verge_Rev_Script.js')], {
-      ...process.env,
-      MIHOMO_CONFIG_OUTPUT: configPath
-    }, 'Mihomo config generation');
+    if (!fs.existsSync(configPath)) {
+      runChecked(process.execPath, [path.join(root, 'scripts', 'check-clash-script.js'), path.join(root, 'Clash_Verge_Rev_Script.js')], {
+        ...process.env,
+        MIHOMO_CONFIG_OUTPUT: configPath
+      }, 'Mihomo config generation');
+    }
     runChecked(executable, ['-t', '-f', configPath], process.env, 'Mihomo config verification');
     runChecked(process.execPath, [path.join(root, TASKS.mihomoRuntime.command.args[0]), executable], process.env, 'Mihomo runtime verification');
   } finally {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
@@ -233,18 +279,32 @@ async function main() {
     return;
   }
 
+  const startedAt = Date.now();
   const config = ensureEnvironment();
   logger.info('Node.js ' + process.versions.node + ', project ' + config.scriptVersion + ', profile=' + options.profile + ', mode=' + (options.parallel ? 'parallel' : 'serial'));
-  checkJavaScriptSyntax();
+  await checkJavaScriptSyntax();
 
   let tasks = getCheckPlan(options.profile);
   if (options.profile === 'full') tasks = addWestDataTask(tasks);
-  await runTasks(tasks, options.parallel);
 
-  if (options.profile === 'full' && process.env.MIHOMO_BIN) runMihomo(process.env.MIHOMO_BIN);
+  let mihomoTempDir = '';
+  let preGeneratedConfigPath = '';
+  const envOverrides = {};
+  if (options.profile === 'full' && process.env.MIHOMO_BIN) {
+    mihomoTempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadowrocket-check-'));
+    preGeneratedConfigPath = path.join(mihomoTempDir, 'generated-mihomo.json');
+    envOverrides[TASKS.clash.id] = { MIHOMO_CONFIG_OUTPUT: preGeneratedConfigPath };
+  }
 
-  if (options.profile === 'quick') logger.success('configuration quick checks passed');
-  else logger.success('configuration static checks passed');
+  try {
+    await runTasks(tasks, options.parallel, envOverrides);
+    if (options.profile === 'full' && process.env.MIHOMO_BIN) runMihomo(process.env.MIHOMO_BIN, preGeneratedConfigPath);
+  } finally {
+    if (mihomoTempDir) fs.rmSync(mihomoTempDir, { recursive: true, force: true });
+  }
+
+  if (options.profile === 'quick') logger.success('configuration quick checks passed in ' + formatSeconds(startedAt));
+  else logger.success('configuration static checks passed in ' + formatSeconds(startedAt));
 }
 
 main().catch(error => {
