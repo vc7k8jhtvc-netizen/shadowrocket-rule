@@ -89,6 +89,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 | `unsupported AI rule syntax` / `duplicate` / `shadowed` | 检查 `rules/ai-rules.json`：仅支持 `DOMAIN` / `DOMAIN-SUFFIX` / `DOMAIN-WILDCARD`，策略仅限 `🤖 AI` / `DIRECT`，禁止裸 TLD 通配及重复或被父后缀遮蔽的条目 |
 | `version mismatch` / `version consistency` | `config.json` 与派生文件或 `README.md` / `CHANGELOG.md` 不一致；运行 `npm run version:sync` 并补齐 `CHANGELOG.md` 顶部版本段 |
 | `MIHOMO_BIN is not executable` | 仅在设置 `MIHOMO_BIN` 时触发；日常静态校验无需设置该变量 |
+| `computed checksum did NOT match` | Mihomo `.gz` 归档未通过 `config.json` 的 `mihomoChecksum` 校验（校验对象是压缩归档，不是解压后的二进制）；核对基线元数据或清理损坏的 Actions 缓存后重跑 CI |
 | `sensitive-data` 检查失败 | 检测到凭据、私人链接或非空 CA 字段；移除真实凭据（测试占位符仅限 `test-only`） |
 | `GitHub API rate limit` / `HTTP 403` | 手工运行上游或依赖检测时 GitHub API 未认证或配额耗尽；设置 `GITHUB_TOKEN`/`GH_TOKEN` 后重试，CI 已自动使用内置 Token |
 | `App Store lookup returned no app record` | Shadowrocket App Store Lookup 未返回应用记录；检查 `scripts/check-upstream-updates.js` 中的 App Store ID 与 storefront |

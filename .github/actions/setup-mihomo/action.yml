@@ -1,5 +1,5 @@
 name: Setup Mihomo
-description: Resolve the pinned Mihomo version from config.json, restore a cached binary, and verify its checksum.
+description: Resolve the pinned Mihomo version from config.json, restore the cached archive, verify its checksum, and extract the binary.
 
 outputs:
   bin:
@@ -25,14 +25,14 @@ runs:
           echo "url=$url"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Restore Mihomo cache
+    - name: Restore Mihomo archive cache
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/mihomo-cache/${{ steps.config.outputs.version }}
-        key: mihomo-${{ runner.os }}-${{ runner.arch }}-${{ steps.config.outputs.version }}-${{ steps.config.outputs.checksum }}
+        key: mihomo-archive-${{ runner.os }}-${{ runner.arch }}-${{ steps.config.outputs.version }}-${{ steps.config.outputs.checksum }}
 
-    - name: Download and verify Mihomo
+    - name: Download pinned Mihomo archive
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
@@ -40,9 +40,8 @@ runs:
         MIHOMO_VERSION: ${{ steps.config.outputs.version }}
         MIHOMO_CHECKSUM: ${{ steps.config.outputs.checksum }}
       run: |
-        cache_dir="$RUNNER_TEMP/mihomo-cache/$MIHOMO_VERSION"
-        archive="$RUNNER_TEMP/mihomo-$MIHOMO_VERSION.gz"
-        mkdir -p "$cache_dir"
+        archive="$RUNNER_TEMP/mihomo-cache/$MIHOMO_VERSION/mihomo-$MIHOMO_VERSION.gz"
+        mkdir -p "$(dirname "$archive")"
         curl -fsSL \
           --retry 3 \
           --retry-all-errors \
@@ -50,18 +49,21 @@ runs:
           --max-time 60 \
           "$MIHOMO_URL" -o "$archive"
         echo "$MIHOMO_CHECKSUM  $archive" | sha256sum -c -
-        gzip -dc "$archive" > "$cache_dir/mihomo"
-        chmod +x "$cache_dir/mihomo"
-        rm -f "$archive"
 
-    - name: Verify and expose Mihomo binary
+    - name: Verify cached archive and extract Mihomo
       id: install
       shell: bash
       env:
         MIHOMO_VERSION: ${{ steps.config.outputs.version }}
         MIHOMO_CHECKSUM: ${{ steps.config.outputs.checksum }}
       run: |
-        bin="$RUNNER_TEMP/mihomo-cache/$MIHOMO_VERSION/mihomo"
+        archive="$RUNNER_TEMP/mihomo-cache/$MIHOMO_VERSION/mihomo-$MIHOMO_VERSION.gz"
+        bin_dir="$RUNNER_TEMP/mihomo-bin/$MIHOMO_VERSION"
+        bin="$bin_dir/mihomo"
+        test -f "$archive"
+        echo "$MIHOMO_CHECKSUM  $archive" | sha256sum -c -
+        mkdir -p "$bin_dir"
+        gzip -dc "$archive" > "$bin"
+        chmod +x "$bin"
         test -x "$bin"
-        echo "$MIHOMO_CHECKSUM  $bin" | sha256sum -c -
         echo "bin=$bin" >> "$GITHUB_OUTPUT"
