@@ -4,9 +4,9 @@
 
 ## 验证
 
-- [ ] 已运行 `npm run sync`（涉及 `config.json`、AI 规则、策略组或路由管线 `rules/routing-pipeline.json` 时必需）
-- [ ] 已运行 `npm run check` 并通过
-- [ ] 已更新 `CHANGELOG.md`
+- [ ] 已运行对应同步命令（`npm run sync`、`npm run version:sync` 或 `npm run sync:rules`；涉及 `config.json`、AI 规则、策略组、路由管线或规则集时必需）
+- [ ] 已运行 `npm run check:parallel` 并通过
+- [ ] 涉及版本发布或用户可见变更时已更新 `CHANGELOG.md`（纯内部重构可仅更新技术文档）
 - [ ] 未提交私人订阅、凭据或本机生成文件
 
 ## 备注

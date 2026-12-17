@@ -209,6 +209,8 @@ async function testBuildReportAndIssueBody() {
   assert.match(report.issueBody, /````text\nFix by @someone \(#3496\)/);
   assert.doesNotMatch(report.issueBody, /Mihomo release notes/);
   assert.match(report.issueBody, /## 跟进步骤\n\n1\. 查看对应上游发布说明/);
+  assert.match(report.issueBody, /npm run check:parallel/);
+  assert.doesNotMatch(report.issueBody, /check:parallel && npm test/);
   assert.strictEqual(report.stateHash.length, 64);
 
   const aheadReport = buildReport(baseConfig(), baseUpstreams({
