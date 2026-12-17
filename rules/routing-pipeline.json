@@ -16,8 +16,10 @@
     { "id": "YouTube", "kind": "metacubex-geosite", "source": "youtube" },
     { "id": "Netflix", "kind": "metacubex-geosite", "source": "netflix", "comment": "Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）" },
     { "id": "Netflix_IP", "kind": "metacubex-geoip", "source": "netflix" },
-    { "id": "Disney", "kind": "metacubex-geosite", "source": "disney", "comment": "Disney+ 与 Prime Video 域名规则集（MetaCubeX geosite/disney + geosite/primevideo）" },
-    { "id": "PrimeVideo", "kind": "metacubex-geosite", "source": "primevideo" },
+    { "id": "Disney", "kind": "metacubex-geosite", "source": "disney", "comment": "Disney+ 域名规则集（MetaCubeX geosite/disney）" },
+    { "id": "PrimeVideo", "kind": "metacubex-geosite", "source": "primevideo", "comment": "Prime Video 域名规则集（MetaCubeX geosite/primevideo）" },
+    { "id": "HBO", "kind": "metacubex-geosite", "source": "hbo", "comment": "HBO / Max 域名规则集（MetaCubeX geosite/hbo）" },
+    { "id": "AppleTV", "kind": "metacubex-geosite", "source": "apple-tvplus", "comment": "Apple TV+ 域名规则集（MetaCubeX geosite/apple-tvplus）" },
     { "id": "Google", "kind": "metacubex-geosite", "source": "google" },
     { "id": "Google_IP", "kind": "metacubex-geoip", "source": "google" },
     { "id": "Adult", "kind": "self-text", "fileName": "Adult.list", "comment": "本仓库自维护的 NSFW 文本格式规则列表" },
@@ -54,10 +56,13 @@
       "shadowrocketHeading": "开发工具",
       "groups": [
         {
-          "shadowrocketComment": "开发工具与常用资料（GitHub / Docker / Stack Overflow / GitLab / PyPI / 维基等）",
+          "shadowrocketComment": "开发工具与常用资料（GitHub / Supabase / Docker / Stack Overflow / GitLab / PyPI / 维基等）",
           "clashComment": "开发工具与技术资料站点",
           "entries": [
             { "kind": "domain-set", "provider": "GitHub", "policy": "💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,supabase.com,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,supabase.co,💻 开发工具" },
+            { "kind": "inline", "rule": "DOMAIN-SUFFIX,supabase.in,💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.io,💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,docker.com,💻 开发工具" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,dhi.io,💻 开发工具" },
@@ -126,13 +131,15 @@
           ]
         },
         {
-          "shadowrocketComment": "流媒体（Netflix / Disney+ / Prime Video；上海迪士尼官网前置直连）",
+          "shadowrocketComment": "流媒体（Netflix / Disney+ / Prime Video / HBO / Apple TV+；上海迪士尼官网前置直连）",
           "entries": [
             { "kind": "domain-set", "provider": "Netflix", "policy": "🎬 流媒体" },
             { "kind": "rule-set", "provider": "Netflix_IP", "policy": "🎬 流媒体", "noResolve": true },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT" },
             { "kind": "domain-set", "provider": "Disney", "policy": "🎬 流媒体" },
             { "kind": "domain-set", "provider": "PrimeVideo", "policy": "🎬 流媒体" },
+            { "kind": "domain-set", "provider": "HBO", "policy": "🎬 流媒体" },
+            { "kind": "domain-set", "provider": "AppleTV", "policy": "🎬 流媒体" },
             { "kind": "inline", "rule": "DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体" },
             { "kind": "inline", "rule": "DOMAIN,atv-ps.amazon.com,🎬 流媒体" },
             { "kind": "inline", "rule": "DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体" },

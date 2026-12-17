@@ -107,6 +107,12 @@ for (const rule of rules) {
   assert(builtins.has(policy) || groups.has(policy), 'rule references missing policy: ' + policy);
 }
 
+const hboMarker = `DOMAIN-SET,${pipeline.providerMap.get('HBO').shadowrocketUrl},🎬 流媒体`;
+const appleTvMarker = `DOMAIN-SET,${pipeline.providerMap.get('AppleTV').shadowrocketUrl},🎬 流媒体`;
+const appleMarker = `DOMAIN-SET,${pipeline.providerMap.get('Apple').shadowrocketUrl},🍎 Apple`;
+assert(rules.includes(hboMarker), 'HBO routing rule missing');
+assert(rules.includes(appleTvMarker), 'AppleTV routing rule missing');
+assert(rules.indexOf(appleTvMarker) < rules.indexOf(appleMarker), 'AppleTV streaming rule must precede Apple');
 const adultMarker = `RULE-SET,${pipeline.providerMap.get('Adult').shadowrocketUrl},🔞 NSFW`;
 assert(rules.includes(adultMarker), 'Adult.list routing rule missing');
 assert(!routing.includes('/Custom.list'), 'removed Custom.list must be absent');
@@ -171,6 +177,9 @@ for (const marker of requiredOrder) {
 }
 
 for (const requiredRule of [
+  'DOMAIN-SUFFIX,supabase.com,💻 开发工具',
+  'DOMAIN-SUFFIX,supabase.co,💻 开发工具',
+  'DOMAIN-SUFFIX,supabase.in,💻 开发工具',
   'DOMAIN-SUFFIX,instagr.am,📱 社交媒体',
   'DOMAIN-SUFFIX,fbcdn.net,📱 社交媒体',
   'DOMAIN-SUFFIX,fbcdn.com,📱 社交媒体',

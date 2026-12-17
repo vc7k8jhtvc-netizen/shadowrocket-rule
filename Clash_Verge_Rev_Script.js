@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.8.2
+ * 版本：v2.8.3
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -317,7 +317,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.8.2';
+  const scriptVersion = 'v2.8.3';
   writeLog('log', `开始生成 Clash Verge Rev 配置 (${scriptVersion})`);
 
   // ==================== 1. 订阅基础校验与节点收集 ====================
@@ -478,9 +478,14 @@ function main(config) {
     // Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）
     Netflix: geositeProvider('netflix'),
     Netflix_IP: geoipProvider('netflix'),
-    // Disney+ 与 Prime Video 域名规则集（MetaCubeX geosite/disney + geosite/primevideo）
+    // Disney+ 域名规则集（MetaCubeX geosite/disney）
     Disney: geositeProvider('disney'),
+    // Prime Video 域名规则集（MetaCubeX geosite/primevideo）
     PrimeVideo: geositeProvider('primevideo'),
+    // HBO / Max 域名规则集（MetaCubeX geosite/hbo）
+    HBO: geositeProvider('hbo'),
+    // Apple TV+ 域名规则集（MetaCubeX geosite/apple-tvplus）
+    AppleTV: geositeProvider('apple-tvplus'),
     Google: geositeProvider('google'),
     Google_IP: geoipProvider('google'),
     // 本仓库自维护的 NSFW 文本格式规则列表
@@ -559,10 +564,7 @@ function main(config) {
     'DOMAIN-SUFFIX,exa.ai,🤖 AI',
     'DOMAIN-SUFFIX,tavily.com,🤖 AI',
     'DOMAIN-SUFFIX,jina.ai,🤖 AI',
-    // Supabase / Hugging Face
-    'DOMAIN-SUFFIX,supabase.com,🤖 AI',
-    'DOMAIN-SUFFIX,supabase.co,🤖 AI',
-    'DOMAIN-SUFFIX,supabase.in,🤖 AI',
+    // Hugging Face
     'DOMAIN-SUFFIX,huggingface.co,🤖 AI',
     'DOMAIN-SUFFIX,hf.co,🤖 AI',
     'DOMAIN-SUFFIX,hf.space,🤖 AI',
@@ -729,6 +731,9 @@ function main(config) {
     // >>> BEGIN ROUTING POST-AI (generated from rules/routing-pipeline.json) >>>
     // 开发工具与技术资料站点
     'RULE-SET,GitHub,💻 开发工具',
+    'DOMAIN-SUFFIX,supabase.com,💻 开发工具',
+    'DOMAIN-SUFFIX,supabase.co,💻 开发工具',
+    'DOMAIN-SUFFIX,supabase.in,💻 开发工具',
     'DOMAIN-SUFFIX,docker.io,💻 开发工具',
     'DOMAIN-SUFFIX,docker.com,💻 开发工具',
     'DOMAIN-SUFFIX,dhi.io,💻 开发工具',
@@ -767,6 +772,8 @@ function main(config) {
     'DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT',
     'RULE-SET,Disney,🎬 流媒体',
     'RULE-SET,PrimeVideo,🎬 流媒体',
+    'RULE-SET,HBO,🎬 流媒体',
+    'RULE-SET,AppleTV,🎬 流媒体',
     'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体',
     'DOMAIN,atv-ps.amazon.com,🎬 流媒体',
     'DOMAIN,atv-ps-eu.amazon.com,🎬 流媒体',

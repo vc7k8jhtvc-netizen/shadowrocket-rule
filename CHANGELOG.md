@@ -2,6 +2,7 @@
 
 ## 2026-12-17
 
+- 内部版本升至 `v2.8.3`：`🎬 流媒体` 新增 HBO / Max 与 Apple TV+ 规则集（Apple TV+ 规则置于 `🍎 Apple` 前避免被直连截流）；将 Supabase 相关域名（`supabase.com` / `supabase.co` / `supabase.in`）从 `🤖 AI` 移入 `💻 开发工具`。
 - 内部版本升至 `v2.8.2`：新增 Shadowrocket 专属 `Siri.LLM.shadowrocket.sgmodule`，将 Siri 通用问答、写作工具、视觉智能与画图接入自选大模型；补充模块契约校验、上游脚本可达性检查与 `SirilLM/siri-llm` 仓库归档监控。
 
 ## 2026-12-13

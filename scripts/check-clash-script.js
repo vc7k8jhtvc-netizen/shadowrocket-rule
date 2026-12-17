@@ -101,6 +101,16 @@ assert(direct['rule-providers'].PrimeVideo.behavior === 'domain', 'PrimeVideo pr
 assert(direct['rule-providers'].PrimeVideo.format === 'mrs', 'PrimeVideo provider format');
 assert(direct['rule-providers'].PrimeVideo.url.endsWith('/geo/geosite/primevideo.mrs'), 'PrimeVideo provider source');
 assert(direct['rule-providers'].PrimeVideo.path === './rule_providers/geosite-primevideo.mrs', 'PrimeVideo provider path');
+assert(direct['rule-providers'].HBO, 'HBO provider missing');
+assert(direct['rule-providers'].HBO.behavior === 'domain', 'HBO provider behavior');
+assert(direct['rule-providers'].HBO.format === 'mrs', 'HBO provider format');
+assert(direct['rule-providers'].HBO.url.endsWith('/geo/geosite/hbo.mrs'), 'HBO provider source');
+assert(direct['rule-providers'].HBO.path === './rule_providers/geosite-hbo.mrs', 'HBO provider path');
+assert(direct['rule-providers'].AppleTV, 'AppleTV provider missing');
+assert(direct['rule-providers'].AppleTV.behavior === 'domain', 'AppleTV provider behavior');
+assert(direct['rule-providers'].AppleTV.format === 'mrs', 'AppleTV provider format');
+assert(direct['rule-providers'].AppleTV.url.endsWith('/geo/geosite/apple-tvplus.mrs'), 'AppleTV provider source');
+assert(direct['rule-providers'].AppleTV.path === './rule_providers/geosite-apple-tvplus.mrs', 'AppleTV provider path');
 
 assert(direct['rule-providers'].Adult, 'Adult provider missing');
 assert(direct['rule-providers'].Adult.behavior === 'classical', 'Adult provider behavior');
@@ -112,6 +122,12 @@ assert(direct.rules.includes('RULE-SET,Netflix_IP,🎬 流媒体,no-resolve'), '
 assert(direct.rules.includes('DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT'), 'Shanghai Disney DIRECT rule missing');
 assert(direct.rules.includes('RULE-SET,Disney,🎬 流媒体'), 'Disney routing rule missing');
 assert(direct.rules.includes('RULE-SET,PrimeVideo,🎬 流媒体'), 'PrimeVideo routing rule missing');
+assert(direct.rules.includes('RULE-SET,HBO,🎬 流媒体'), 'HBO routing rule missing');
+assert(direct.rules.includes('RULE-SET,AppleTV,🎬 流媒体'), 'AppleTV routing rule missing');
+for (const host of ['supabase.com', 'supabase.co', 'supabase.in']) {
+  assert(direct.rules.includes('DOMAIN-SUFFIX,' + host + ',💻 开发工具'), 'Supabase dev tools rule missing: ' + host);
+  assert(!direct.rules.includes('DOMAIN-SUFFIX,' + host + ',🤖 AI'), host + ' must not route to AI');
+}
 for (const primeInline of [
   'DOMAIN-SUFFIX,aiv-delivery.net,🎬 流媒体',
   'DOMAIN,atv-ps.amazon.com,🎬 流媒体',
@@ -136,6 +152,8 @@ const netflixIpIndex = direct.rules.indexOf('RULE-SET,Netflix_IP,🎬 流媒体,
 const shanghaiDisneyIndex = direct.rules.indexOf('DOMAIN-SUFFIX,shanghaidisneyresort.com,DIRECT');
 const disneyIndex = direct.rules.indexOf('RULE-SET,Disney,🎬 流媒体');
 const primeVideoIndex = direct.rules.indexOf('RULE-SET,PrimeVideo,🎬 流媒体');
+const hboIndex = direct.rules.indexOf('RULE-SET,HBO,🎬 流媒体');
+const appleTvIndex = direct.rules.indexOf('RULE-SET,AppleTV,🎬 流媒体');
 const googleIndex = direct.rules.indexOf('RULE-SET,Google,🔎 Google');
 const googleIpIndex = direct.rules.indexOf('RULE-SET,Google_IP,🔎 Google,no-resolve');
 const adultIndex = direct.rules.indexOf('RULE-SET,Adult,🔞 NSFW,no-resolve');
@@ -149,7 +167,9 @@ assert(
   netflixIpIndex < shanghaiDisneyIndex &&
   shanghaiDisneyIndex < disneyIndex &&
   disneyIndex < primeVideoIndex &&
-  primeVideoIndex < googleIndex &&
+  primeVideoIndex < hboIndex &&
+  hboIndex < appleTvIndex &&
+  appleTvIndex < googleIndex &&
   googleIndex < googleIpIndex &&
   googleIpIndex < adultIndex &&
   adultIndex < chinaIndex &&
@@ -216,6 +236,7 @@ const microsoftIndex = direct.rules.indexOf('RULE-SET,Microsoft,🪟 Microsoft')
 const fallbackIndex = direct.rules.indexOf('MATCH,🐟 漏网之鱼');
 assert(adultIndex < appleIndex && appleIndex < appleIpIndex && appleIpIndex < microsoftIndex && microsoftIndex < chinaIndex,
   'Adult/Apple/Apple_IP/Microsoft/China order');
+assert(appleTvIndex < appleIndex, 'AppleTV streaming rule must precede Apple');
 assert(chinaIndex < chinaIpIndex && chinaIpIndex < fallbackIndex, 'China/China_IP/fallback order');
 assert(direct['rule-providers'].China.url.endsWith('/geo/geosite/cn.mrs'), 'China domain rule-provider source');
 assert(direct['rule-providers'].China.path === './rule_providers/geosite-cn.mrs', 'China domain rule-provider path');

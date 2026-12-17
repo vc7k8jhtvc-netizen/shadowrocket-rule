@@ -136,6 +136,12 @@ async function main() {
     if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-primevideo.list'))) {
       throw new Error('extractDependencies must include self-hosted Shadowrocket PrimeVideo geosite rules');
     }
+    if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-hbo.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket HBO geosite rules');
+    }
+    if (!extracted.shadowrocketDomainUrls.some(url => url.endsWith('/rules/shadowrocket/geosite-apple-tvplus.list'))) {
+      throw new Error('extractDependencies must include self-hosted Shadowrocket Apple TV+ geosite rules');
+    }
     if (!extracted.shadowrocketGeoipUrls.some(url => url.endsWith('/rules/shadowrocket/geoip-netflix.list'))) {
       throw new Error('extractDependencies must include self-hosted Shadowrocket geoip rules');
     }

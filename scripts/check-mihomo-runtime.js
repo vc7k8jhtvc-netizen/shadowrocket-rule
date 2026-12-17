@@ -268,7 +268,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
           type: 'file', behavior: provider.behavior, format: provider.format, path: provider.path
         };
       } else if (name === 'Apple') {
-        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid'] };
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.apple-audit.invalid', '+.apple.com'] };
       } else if (name === 'China') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.china-audit.invalid'] };
       } else if (name === 'GitHub') {
@@ -287,6 +287,10 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.disneyplus.com', '+.bamgrid.com', '+.shanghaidisneyresort.com'] };
       } else if (name === 'PrimeVideo') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.primevideo.com', '+.aiv-cdn.net'] };
+      } else if (name === 'HBO') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.hbo.com', '+.hbomax.com', '+.hbo.com.edgesuite.net'] };
+      } else if (name === 'AppleTV') {
+        routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.tv.apple.com', '+.hls.itunes.apple.com'] };
       } else if (name === 'Google') {
         routeConfig['rule-providers'][name] = { type: 'inline', behavior: 'domain', payload: ['+.googleapis.com', '+.google.com'] };
       } else {
@@ -325,7 +329,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     assert(routeReady, 'Mihomo routing API did not become ready');
 
     // Verify 🎬 流媒体 and 📱 社交媒体 default to 🇸🇬 新加坡 before pinning distinct regions across groups.
-    for (const streamingHost of ['netflix.com', 'disneyplus.com', 'primevideo.com']) {
+    for (const streamingHost of ['netflix.com', 'disneyplus.com', 'primevideo.com', 'hbo.com', 'tv.apple.com']) {
       const defaultStreamingTag = await sendProxyRequest(routeProxyPort, `http://${streamingHost}/`, streamingHost);
       assert(defaultStreamingTag === 'SG', `Mihomo routing mismatch for streaming default exit (${streamingHost}): expected SG, got ${defaultStreamingTag}`);
     }
@@ -370,12 +374,22 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       ['http://primevideo.com/', 'primevideo.com', 'US', 'Prime Video domain routes via streaming group'],
       ['http://aiv-delivery.net/', 'aiv-delivery.net', 'US', 'Prime Video aiv-delivery.net routes via streaming group'],
       ['http://atv-ps.amazon.com/', 'atv-ps.amazon.com', 'US', 'Prime Video atv-ps.amazon.com routes via streaming group'],
+      ['http://hbo.com/', 'hbo.com', 'US', 'HBO domain routes via streaming group'],
+      ['http://hbomax.com/', 'hbomax.com', 'US', 'HBO Max domain routes via streaming group'],
+      ['http://hbo.com.edgesuite.net/', 'hbo.com.edgesuite.net', 'US', 'HBO edgesuite host routes via streaming group before Microsoft'],
+      ['http://tv.apple.com/', 'tv.apple.com', 'US', 'Apple TV+ domain routes via streaming group before Apple'],
+      ['http://hls.itunes.apple.com/', 'hls.itunes.apple.com', 'US', 'Apple TV+ HLS host routes via streaming group before Apple'],
       [`http://snssdk.com:${directSink.port}/`, `snssdk.com:${directSink.port}`, 'DIRECT', 'ByteDance domestic snssdk.com routes DIRECT before TikTok'],
       [`http://doubao.com:${directSink.port}/`, `doubao.com:${directSink.port}`, 'DIRECT', 'Domestic AI doubao.com routes DIRECT'],
       ['http://jnn-pa.googleapis.com/', 'jnn-pa.googleapis.com', 'JP', 'Shared Google BotGuard stays on Google'],
       ['http://waa-pa.clients6.google.com/', 'waa-pa.clients6.google.com', 'JP', 'Shared Google WAA stays on Google'],
       ['http://r.jina.ai/', 'r.jina.ai', 'SG', 'Jina migrated AI search routes to AI'],
       ['http://pypi.org/', 'pypi.org', 'TW', 'Dev tools rule routes to 开发工具'],
+      ['http://supabase.com/', 'supabase.com', 'TW', 'supabase.com routes to 开发工具'],
+      ['http://supabase.co/', 'supabase.co', 'TW', 'supabase.co routes to 开发工具'],
+      ['http://supabase.in/', 'supabase.in', 'TW', 'supabase.in routes to 开发工具'],
+      ['http://api.supabase.com/', 'api.supabase.com', 'TW', 'Supabase API routes to 开发工具'],
+      ['http://api.supabase.co/', 'api.supabase.co', 'TW', 'Supabase .co API routes to 开发工具'],
       ['http://wikipedia.org/', 'wikipedia.org', 'TW', 'Migrated reference rule routes to 开发工具'],
       ['http://jable.tv/', 'jable.tv', 'US', 'Adult.list routes to NSFW'],
       [`http://canva.cn:${directSink.port}/`, `canva.cn:${directSink.port}`, 'DIRECT', 'Canva China routes DIRECT'],

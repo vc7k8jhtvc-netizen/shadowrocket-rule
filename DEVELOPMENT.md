@@ -45,7 +45,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 | `rules/ai-rules.json` | 双端手工 AI 分流规则 → `npm run sync:ai` |
 | `rules/proxy-groups.json` | 双端 18 个策略组、候选顺序与节点筛选正则 → `npm run sync:groups` |
 | `rules/routing-pipeline.json` | 双端非 AI 分流管线、规则集来源（含 `metaRulesBase`、`selfRawBase` 与 `shadowrocketRulesDir`）与终结规则 → `npm run sync:routing` |
-| `rules/shadowrocket/*.list` | 由 `MetaCubeX/meta-rules-dat` 转换生成的 20 份 Shadowrocket `DOMAIN-SET` / `RULE-SET` 文件（禁止手工编辑） → `npm run sync:rules` |
+| `rules/shadowrocket/*.list` | 由 `MetaCubeX/meta-rules-dat` 转换生成的 22 份 Shadowrocket `DOMAIN-SET` / `RULE-SET` 文件（禁止手工编辑） → `npm run sync:rules` |
 | `Adult.list` | 双端 `🔞 NSFW` 共用成人站点清单（严格 `DOMAIN` / `DOMAIN-SUFFIX` 语法，不可与主规则重叠；修改内容无需生成同步） |
 | `YouTube.Enhance.Shadowrocket.sgmodule` | Shadowrocket 专属 YouTube 增强模块 |
 | `Siri.LLM.shadowrocket.sgmodule` | Shadowrocket 专属 Siri 大模型模块（上游 `SirilLM/siri-llm`） |
@@ -75,7 +75,7 @@ GITHUB_TOKEN=github_pat_xxx npm run upstream:check
 ## 维护红线
 
 - **私人订阅与外部配置**：`WestData.conf` 为供应商维护的只读输入（私有配置存 Google Drive，不在仓库固化 file ID，严禁提交 GitHub）；本地校验仅检查 `[Proxy]` 命名与 5 个地区节点池非空。`Shadowrocket_Routing.conf` 的 `[General]` 仅保留 `include = WestData.conf`，末尾固定 3 条显式终结规则（不使用 `FINAL`）。
-- **策略与规则红线**：不得重新引入已归档的 `blackmatrix7/ios_rule_script`、通用 Advertising 黑名单、`Custom.list`、`OpenAI_Voice` 或 `📺 Apple TV`；不得将共享 SaaS / Google 公共主机（WorkOS、Intercom、Stripe、Cloudflare、Auth0、Statsig、`www.googleapis.com`、`accounts.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等）全局归入 `🤖 AI`；个人 AI 中转仅限 `a6api.vip` / `a6api.com`；AI 规则禁止使用 `DOMAIN-KEYWORD` 与裸 TLD 通配（如 `*.com`）。
+- **策略与规则红线**：不得重新引入已归档的 `blackmatrix7/ios_rule_script`、通用 Advertising 黑名单、`Custom.list`、`OpenAI_Voice` 或独立的 `📺 Apple TV` 策略组（Apple TV+ 统一归入 `🎬 流媒体` 并置于 `🍎 Apple` 前）；不得将共享 SaaS / Google 公共主机（WorkOS、Intercom、Stripe、Cloudflare、Auth0、Statsig、`www.googleapis.com`、`accounts.google.com`、`jnn-pa.googleapis.com`、`waa-pa.clients6.google.com` 等）全局归入 `🤖 AI`；个人 AI 中转仅限 `a6api.vip` / `a6api.com`；AI 规则禁止使用 `DOMAIN-KEYWORD` 与裸 TLD 通配（如 `*.com`）。
 - **Clash 扩展脚本契约**：继承订阅 DNS / hosts / IPv6，递归保留被引用依赖（`dialer-proxy`、`empty-fallback`、Provider、`ntp`、`listeners`、`tunnels`、DNS `#策略组` / `#RULES` / `rule-set:`），校验失败不部分改写输入；不强制改写应用层 `mode`；空地区节点池按 `REJECT` 失败关闭；`GEOIP,CN,DIRECT` 前的 `ipcidr` 与 `classical` 规则集统一附加 `no-resolve`，`domain` 类 `.mrs` 规则集与 `GEOIP` 本身不加 `no-resolve`。
 - **Shadowrocket 转换产物契约**：`rules/shadowrocket/*.list` 不得包含动态时间戳以保持幂等；`geosite-*.list` 必须使用 `.host` 前缀（禁止 Clash `+.host`）；`geoip-*.list` 必须使用 `IP-CIDR,<cidr>,no-resolve`（IPv6 同样使用 `IP-CIDR`）。
 - **YouTube 模块契约**：MITM 仅限 `*.googlevideo.com` 与 `youtubei.googleapis.com`，UDP 拒绝规则仅匹配上述两域，脚本路径必须跟随 `Maasea/sgmodule/master`（禁止锁死 40 位 commit SHA），不含 CA 材料。

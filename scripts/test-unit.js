@@ -102,7 +102,9 @@ test('ai-rules-loader rejects shadowed and conflicting rules', () => {
 
 test('routing-pipeline-loader renders consistent non-AI rules for both clients', () => {
   const pipeline = loadRoutingPipeline({ root });
-  assert.strictEqual(pipeline.providers.length, 21);
+  assert.strictEqual(pipeline.providers.length, 23);
+  assert.strictEqual(pipeline.providerMap.get('HBO').source, 'hbo');
+  assert.strictEqual(pipeline.providerMap.get('AppleTV').source, 'apple-tvplus');
   const shadowRules = getShadowrocketNonAiRules(pipeline);
   const clashRules = getClashNonAiRules(pipeline);
   assert.ok(shadowRules.includes('GEOIP,CN,DIRECT'));

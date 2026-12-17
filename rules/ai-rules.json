@@ -52,11 +52,8 @@
     },
     {
       "id": "ai-platforms",
-      "title": "Supabase / Hugging Face",
+      "title": "Hugging Face",
       "rules": [
-        "DOMAIN-SUFFIX,supabase.com,🤖 AI",
-        "DOMAIN-SUFFIX,supabase.co,🤖 AI",
-        "DOMAIN-SUFFIX,supabase.in,🤖 AI",
         "DOMAIN-SUFFIX,huggingface.co,🤖 AI",
         "DOMAIN-SUFFIX,hf.co,🤖 AI",
         "DOMAIN-SUFFIX,hf.space,🤖 AI"

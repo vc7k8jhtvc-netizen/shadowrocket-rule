@@ -94,10 +94,23 @@ function checkAiRouting(context, aiRules) {
   assert(!context.routingRules.some(rule => rule.includes('Custom.list')), 'Shadowrocket removed Custom routing must stay absent');
   assert(!context.routing.includes('📺 Apple TV'), 'Shadowrocket removed Apple TV group must stay absent');
   assert(!context.clashSource.includes('📺 Apple TV'), 'Clash removed Apple TV group must stay absent');
-  assert(!clash['rule-providers'].AppleTV && !clash.rules.some(rule => rule.startsWith('RULE-SET,AppleTV,')),
-    'Clash removed AppleTV routing must stay absent');
-  assert(!context.routingRules.some(rule => rule.includes('AppleTV.list')),
-    'Shadowrocket removed AppleTV routing must stay absent');
+  assert(clash['rule-providers'].AppleTV, 'Clash AppleTV streaming provider missing');
+  assert(clash['rule-providers'].AppleTV.url.endsWith('/geo/geosite/apple-tvplus.mrs'),
+    'Clash AppleTV provider must use MetaCubeX geosite/apple-tvplus');
+  const clashAppleTvRule = 'RULE-SET,AppleTV,🎬 流媒体';
+  assert(clash.rules.includes(clashAppleTvRule), 'Clash AppleTV must route to streaming');
+  const clashAppleIndex = clash.rules.indexOf('RULE-SET,Apple,🍎 Apple');
+  assert(clashAppleIndex !== -1 && clash.rules.indexOf(clashAppleTvRule) < clashAppleIndex,
+    'Clash AppleTV streaming rule must precede Apple');
+  const shadowAppleTvRule = context.routingRules.find(rule => /\/geosite-apple-tvplus\.list,🎬 流媒体$/.test(rule));
+  assert(shadowAppleTvRule, 'Shadowrocket AppleTV must route to streaming via geosite-apple-tvplus.list');
+  const shadowAppleIndex = context.routingRules.findIndex(rule => /\/geosite-apple\.list,🍎 Apple$/.test(rule));
+  assert(shadowAppleIndex !== -1 && context.routingRules.indexOf(shadowAppleTvRule) < shadowAppleIndex,
+    'Shadowrocket AppleTV streaming rule must precede Apple');
+  assert(!context.routingRules.some(rule => rule.includes('/AppleTV.list')),
+    'Shadowrocket legacy AppleTV routing must stay absent');
+  assert(!clash.rules.some(rule => rule.includes('/AppleTV.list')),
+    'Clash legacy AppleTV routing must stay absent');
 
   const aiSearchRules = sectionRules(aiRules, 'ai-search');
   for (const anchor of ['DOMAIN-SUFFIX,exa.ai,🤖 AI', 'DOMAIN-SUFFIX,tavily.com,🤖 AI', 'DOMAIN-SUFFIX,jina.ai,🤖 AI']) {
@@ -111,19 +124,26 @@ function checkAiRouting(context, aiRules) {
 
   const aiPlatformRules = sectionRules(aiRules, 'ai-platforms');
   for (const anchor of [
-    'DOMAIN-SUFFIX,supabase.com,🤖 AI',
-    'DOMAIN-SUFFIX,supabase.co,🤖 AI',
-    'DOMAIN-SUFFIX,supabase.in,🤖 AI',
     'DOMAIN-SUFFIX,huggingface.co,🤖 AI',
     'DOMAIN-SUFFIX,hf.co,🤖 AI',
     'DOMAIN-SUFFIX,hf.space,🤖 AI'
   ]) {
-    assert(aiPlatformRules.includes(anchor), 'Supabase/HuggingFace AI platform anchor missing: ' + anchor);
+    assert(aiPlatformRules.includes(anchor), 'Hugging Face AI platform anchor missing: ' + anchor);
   }
   for (const rule of aiPlatformRules) {
     assert(rule.endsWith(',🤖 AI'), 'AI platform rule must route to AI: ' + rule);
-    assert(clash.rules.includes(rule), 'Clash missing Supabase/HuggingFace AI platform rule: ' + rule);
-    assert(context.routingRules.includes(rule), 'Shadowrocket missing Supabase/HuggingFace AI platform rule: ' + rule);
+    assert(clash.rules.includes(rule), 'Clash missing Hugging Face AI platform rule: ' + rule);
+    assert(context.routingRules.includes(rule), 'Shadowrocket missing Hugging Face AI platform rule: ' + rule);
+  }
+  for (const host of ['supabase.com', 'supabase.co', 'supabase.in']) {
+    assert(!allAiSourceRules.some(rule => rule.startsWith('DOMAIN-SUFFIX,' + host + ',')), host + ' must not be an AI rule');
+    for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ...clients]) {
+      assert(route(rules, host) !== '🤖 AI', name + ' must not route ' + host + ' through AI');
+    }
+    for (const [name, rules] of clients) {
+      assert(matchFirstRule(rules, host) === '💻 开发工具', name + ' must route ' + host + ' through dev tools');
+      assert(matchFirstRule(rules, 'api.' + host) === '💻 开发工具', name + ' must route ' + host + ' API subdomains through dev tools');
+    }
   }
 
   const migratedAiRules = [...aiSearchRules, ...aiPlatformRules];

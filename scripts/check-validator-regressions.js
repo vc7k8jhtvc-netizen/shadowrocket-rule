@@ -298,7 +298,7 @@ async function runSuite(eol, semaphore) {
       ws.write('rules/ai-rules.json', mutate(label, 'rules/ai-rules.json', aiRules, '"DOMAIN-SUFFIX,a6api.com,🤖 AI"', '"DOMAIN-SUFFIX,a6api.com,🤖 AI",\n        "DOMAIN-SUFFIX,extra-relay.example,🤖 AI"'));
       await check(ws, 'check-routing-hardening.js', [], 1, 'personal AI relay rule set');
       ws.write('rules/ai-rules.json', mutate(label, 'rules/ai-rules.json', aiRules, ',\n        "DOMAIN-SUFFIX,hf.space,🤖 AI"', ''));
-      await check(ws, 'check-routing-hardening.js', [], 1, 'Supabase/HuggingFace AI platform anchor missing');
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Hugging Face AI platform anchor missing');
     } finally {
       fs.rmSync(ws.temp, { recursive: true, force: true });
     }
@@ -348,13 +348,21 @@ async function runSuite(eol, semaphore) {
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, '[Proxy Group]\n', '[Proxy Group]\n📺 Apple TV = select,🚀 默认代理,select=0\n'));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket removed Apple TV group must stay absent');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\n', 'RULE-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/AppleTV.list,🍎 Apple\nDOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\n'));
-      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket removed AppleTV routing must stay absent');
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket legacy AppleTV routing must stay absent');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple-tvplus.list,🎬 流媒体\n', 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple-tvplus.list,🍎 Apple\n'));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket AppleTV must route to streaming');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple-tvplus.list,🎬 流媒体\n', '').replace('DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\n', 'DOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple.list,🍎 Apple\nDOMAIN-SET,https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/rules/shadowrocket/geosite-apple-tvplus.list,🎬 流媒体\n'));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket AppleTV streaming rule must precede Apple');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,supabase.com,💻 开发工具\n', 'DOMAIN-SUFFIX,supabase.com,🤖 AI\n'));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket must not route supabase.com through AI');
+      ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,supabase.in,💻 开发工具\n', 'DOMAIN-SUFFIX,supabase.in,🤖 AI\n'));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Shadowrocket must not route supabase.in through AI');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,exa.ai,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Exa/Tavily/Jina AI search rule');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,jina.ai,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Exa/Tavily/Jina AI search rule');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,huggingface.co,🤖 AI\n', ''));
-      await check(ws, 'check-routing-hardening.js', [], 1, 'Supabase/HuggingFace AI platform rule');
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Hugging Face AI platform rule');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,canvastatus.com,🤖 AI\n', ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Canva dedicated-domain rules');
       ws.write('Shadowrocket_Routing.conf', mutate(label, 'Shadowrocket_Routing.conf', routing, 'DOMAIN-SUFFIX,githubcopilot.com,🤖 AI\n', ''));
@@ -542,10 +550,23 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-dual-client.js', [], 1, 'AI manual rules drift between clients');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, '    allNodesGroup,\n', "    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理'] },\n    allNodesGroup,\n"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed Apple TV group must stay absent');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    Apple: geositeProvider('apple'),\n", "    AppleTV: geositeProvider('appletv'),\n    Apple: geositeProvider('apple'),\n"));
-      await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed AppleTV routing must stay absent');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Apple,🍎 Apple',", "    'RULE-SET,AppleTV,🍎 Apple',\n    'RULE-SET,Apple,🍎 Apple',"));
-      await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed AppleTV routing must stay absent');
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "AppleTV: geositeProvider('apple-tvplus'),", "AppleTV: geositeProvider('appletv'),"));
+      await Promise.all([
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'AppleTV provider source'),
+        check(ws, 'check-dual-client.js', [], 1, 'Clash AppleTV provider source drift')
+      ]);
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,AppleTV,🎬 流媒体',", "    'RULE-SET,AppleTV,🍎 Apple',"));
+      await Promise.all([
+        check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'AppleTV routing rule missing'),
+        check(ws, 'check-routing-hardening.js', [], 1, 'Clash AppleTV must route to streaming'),
+        check(ws, 'check-dual-client.js', [], 1, 'Clash non-AI rule sequence drift')
+      ]);
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,AppleTV,🎬 流媒体',\n", '').replace("    'RULE-SET,Apple,🍎 Apple',\n", "    'RULE-SET,Apple,🍎 Apple',\n    'RULE-SET,AppleTV,🎬 流媒体',\n"));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Clash AppleTV streaming rule must precede Apple');
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'DOMAIN-SUFFIX,supabase.com,💻 开发工具'", "'DOMAIN-SUFFIX,supabase.com,🤖 AI'"));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Clash must not route supabase.com through AI');
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'DOMAIN-SUFFIX,supabase.co,💻 开发工具'", "'DOMAIN-SUFFIX,supabase.co,🤖 AI'"));
+      await check(ws, 'check-routing-hardening.js', [], 1, 'Clash must not route supabase.co through AI');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'DOMAIN-SUFFIX,canva.com,🤖 AI'", "'DOMAIN-SUFFIX,canva.com,DIRECT'"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Canva dedicated-domain rules');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,Adult,🔞 NSFW,no-resolve',\n", ''));
