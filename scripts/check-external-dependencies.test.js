@@ -18,6 +18,12 @@ const {
 const silentLogger = { info() {}, success() {}, warn() {}, error() {} };
 const youtubeScript = '/* upstream fixture */\nconst ok = true;\n' + '/* padding */\n'.repeat(64);
 const siriScript = '/* upstream Siri LLM fixture */\nconst ok = true;\n' + '/* padding */\n'.repeat(64);
+const siriWebBundleWithInlineHtml = [
+  '"use strict";',
+  'const renderErrorPage = body => `<!doctype html>',
+  '<html lang="zh-CN"><body>${body}</body></html>`;',
+  '/* padding */\n'.repeat(64)
+].join('\n');
 const validMrsBuffer = Buffer.concat([ZSTD_MAGIC, Buffer.from('MRS1' + '0'.repeat(48), 'utf8')]);
 
 function textResponse(text) {
@@ -234,10 +240,12 @@ async function main() {
     }
 
     await expectFailure('HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '<!doctype html><html>not found</html>')), 'HTML/error content');
+    await expectFailure('leading-whitespace HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '\n  <html><body>not found</body></html>')), 'HTML/error content');
     validateDependency('clash:domain:mrs', 'https://example.invalid/geosite.mrs', validMrsBuffer);
     validateDependency('clash:ipcidr:mrs', 'https://example.invalid/geoip.mrs', validMrsBuffer);
     await expectFailure('bad mrs payload', () => Promise.resolve(validateDependency('clash:domain:mrs', 'https://example.invalid/bad.mrs', Buffer.from('<!doctype html><html>404</html>', 'utf8'))), 'HTML/error content');
     validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', siriScript);
+    validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.web.js', siriWebBundleWithInlineHtml);
     await expectFailure('bad Siri LLM script URL', () => Promise.resolve(validateDependency('siri-llm', 'https://example.invalid/SiriLLM.request.js', siriScript)), 'unexpected Siri LLM script URL');
     await expectFailure('tiny Siri LLM script', () => Promise.resolve(validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', '/* tiny */')), 'unexpectedly small');
     validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');    validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\nDOMAIN-SUFFIX,foo.example\n');

@@ -24,6 +24,7 @@ const MIN_MRS_BYTES = 32;
 const MIN_YOUTUBE_BYTES = 512;
 const MIN_SIRI_LLM_BYTES = 512;
 const USER_AGENT = 'shadowrocket-rule-dependency-check';
+const HTML_ERROR_RESPONSE = /^\s*(?:<!doctype html\b|<html\b|404: Not Found\b)/i;
 
 function ensureTrailingSlash(value) {
   return value.endsWith('/') ? value : value + '/';
@@ -31,6 +32,11 @@ function ensureTrailingSlash(value) {
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
+}
+
+function assertNotHtmlErrorResponse(content, url) {
+  const text = Buffer.isBuffer(content) ? content.toString('utf8') : String(content);
+  assert(!HTML_ERROR_RESPONSE.test(text), 'upstream dependency returned HTML/error content: ' + url);
 }
 
 function unique(values) {
@@ -117,8 +123,7 @@ function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root 
 function validateDependency(kind, url, content) {
   if (kind === 'clash:domain:mrs' || kind === 'clash:ipcidr:mrs') {
     const buffer = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
-    const preview = buffer.subarray(0, Math.min(buffer.length, 512)).toString('utf8');
-    assert(!/<!doctype html|<html\b|404: Not Found/i.test(preview), 'upstream dependency returned HTML/error content: ' + url);
+    assertNotHtmlErrorResponse(buffer.subarray(0, Math.min(buffer.length, 512)), url);
     assert(buffer.length >= MIN_MRS_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + buffer.length + ' bytes)');
     assert(buffer.subarray(0, 4).equals(ZSTD_MAGIC), 'Clash .mrs provider is not a valid zstd-compressed MRS payload: ' + url);
     return;
@@ -126,7 +131,7 @@ function validateDependency(kind, url, content) {
 
   const text = Buffer.isBuffer(content) ? content.toString('utf8') : String(content);
   const bytes = Buffer.byteLength(text, 'utf8');
-  assert(!/<!doctype html|<html\b|404: Not Found/i.test(text), 'upstream dependency returned HTML/error content: ' + url);
+  assertNotHtmlErrorResponse(text, url);
   assert(bytes >= MIN_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
 
   if (kind === 'youtube') {
