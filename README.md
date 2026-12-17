@@ -1,8 +1,8 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 订阅的个人分流配置。Shadowrocket 与 Clash 保持一致的业务分组及“中国大陆直连、其余未知流量默认代理”语义，不含通用 Advertising 黑名单或广告策略组；内部版本为 `v2.8.1`。
+适用于 WestData 订阅的个人分流配置。Shadowrocket 与 Clash 保持一致的业务分组及“中国大陆直连、其余未知流量默认代理”语义，不含通用 Advertising 黑名单或广告策略组；内部版本为 `v2.8.2`。
 
-- **上游巡检**：GitHub Actions 每周一约 10:23（Asia/Shanghai）检测 Shadowrocket、Clash Verge Rev 与 Mihomo 版本，以及 `MetaCubeX/meta-rules-dat` 与 `Maasea/sgmodule` 仓库归档状态；发现版本更新、基线偏高或上游仓库归档时会创建或更新固定 Issue，无异常时不打扰；手动关闭 Issue 可忽略当前状态组合直至上游再次变化，对齐或迁移后自动关闭。
+- **上游巡检**：GitHub Actions 每周一约 10:23（Asia/Shanghai）检测 Shadowrocket、Clash Verge Rev 与 Mihomo 版本，以及 `MetaCubeX/meta-rules-dat`、`Maasea/sgmodule` 与 `SirilLM/siri-llm` 仓库归档状态；发现版本更新、基线偏高或上游仓库归档时会创建或更新固定 Issue，无异常时不打扰；手动关闭 Issue 可忽略当前状态组合直至上游再次变化，对齐或迁移后自动关闭。
 
 ## Shadowrocket 快速配置
 
@@ -12,6 +12,7 @@
 
 - **规则集来源**：除 [Adult.list](Adult.list) 外，20 份 `DOMAIN-SET` / `RULE-SET` 列表托管于本仓库 [rules/shadowrocket](rules/shadowrocket)，由 GitHub Actions 每周从 `MetaCubeX/meta-rules-dat` 自动转换同步。
 - **可选 YouTube 增强**：[下载 YouTube.Enhance.Shadowrocket.sgmodule](https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/YouTube.Enhance.Shadowrocket.sgmodule)，提供 YouTube / YouTube Music 去广告、画中画、后台播放与默认屏蔽 Shorts 入口；脚本路径自动跟随 Maasea `master` 分支，MITM 仅限 `*.googlevideo.com` 与 `youtubei.googleapis.com`（不含 CA 证书材料）。
+- **可选 Siri 大模型**：[下载 Siri.LLM.shadowrocket.sgmodule](https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Siri.LLM.shadowrocket.sgmodule)，将 Siri 通用问答、写作工具、视觉智能与画图接管到自选大模型（Grok / Claude / ChatGPT / Gemini / DeepSeek 及 OpenAI 兼容中转）；需先开启 MITM 并信任证书，脚本跟随 `SirilLM/siri-llm/main`，MITM 仅限 `prod-yabuli.qianwen.com`、`oauth2-open.qianwen.com` 与 `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com`（不含 CA 材料）；密钥与模型名在「设置 → 千问 → 反馈与申诉」填写，不写入模块或仓库；要求 Shadowrocket 2.2.78+（当前基线已满足）。
 - **客户端基线**：Shadowrocket 客户端：上游最新版为 `2.2.93`（支持 `DOMAIN-WILDCARD`、`policy-regex-filter` 与 `include`）。
 
 ## Clash Verge Rev 快速配置

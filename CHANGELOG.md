@@ -1,5 +1,9 @@
 # 变更记录
 
+## 2026-12-17
+
+- 内部版本升至 `v2.8.2`：新增 Shadowrocket 专属 `Siri.LLM.shadowrocket.sgmodule`，将 Siri 通用问答、写作工具、视觉智能与画图接入自选大模型；补充模块契约校验、上游脚本可达性检查与 `SirilLM/siri-llm` 仓库归档监控。
+
 ## 2026-12-13
 
 - 内部版本升至 `v2.8.1`：将 `🎬 Netflix` 合并为 `🎬 流媒体`，统一承载 Netflix、Disney+ 与 Prime Video；新增 Disney+ / Prime Video 规则集及上海迪士尼官网直连例外。

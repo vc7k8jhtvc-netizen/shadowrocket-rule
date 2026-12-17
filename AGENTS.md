@@ -27,6 +27,7 @@
 | `Adult.list` | 内容变更无需生成同步；运行检查并按影响同步 `README.md` 的 `🔞 NSFW` 分组与示例，以及 `DEVELOPMENT.md` 的规则红线 |
 | `rules/shadowrocket/*.list` | 由 `npm run sync:rules` 生成的 20 份规则列表，禁止手改；增删上游规则集时运行同步，并按影响更新 `README.md` 规则集数量与 `DEVELOPMENT.md` 的 SSOT / 转换契约 |
 | `YouTube.Enhance.Shadowrocket.sgmodule` | 若改动 MITM 范围、功能开关或脚本跟随策略，同步更新 `README.md` 可选 YouTube 增强说明与 `DEVELOPMENT.md`「维护红线」中的 YouTube 模块契约 |
+| `Siri.LLM.shadowrocket.sgmodule` | 若改动 MITM 范围、脚本 hook 或上游跟随策略，同步更新 `README.md` 可选 Siri 大模型说明与 `DEVELOPMENT.md`「维护红线」中的 Siri 大模型模块契约 |
 | `Clash_Verge_Rev_Script.js` / `Shadowrocket_Routing.conf`（非生成区块） | 若改动运行契约、依赖保留、失败关闭策略或终结规则，同步更新 `README.md` 快速配置说明与 `DEVELOPMENT.md`「维护红线」 |
 | `config.json` | 运行 `npm run version:sync`（自动更新 `package.json` 版本、双端配置版本与 `README.md` 内部版本号）。升级 `scriptVersion` 时在 `CHANGELOG.md` 顶部补充对应日期与版本段；改动 `shadowrocketMinVersion` / `clashVergeRevMinVersion` 时同步 `README.md` 客户端基线；改动 `mihomoVersion` 时成套同步 `mihomoChecksum`、`mihomoDownloadUrl` 与 `README.md` Mihomo 基线；改动 `nodeMinVersion` 时同步 `package.json` 的 `engines.node`、`DEVELOPMENT.md` 与 `.github/workflows/check-config.yml` |
 | `scripts/`、`package.json` 或 `.github/` | 按影响同步 `DEVELOPMENT.md` 的命令矩阵、环境变量、SSOT / 共享模块、CI / 发布流程与常见报错速查；若涉及敏感信息扫描规则，同步检查 `SECURITY.md`；若涉及协作门禁或验证命令，同步检查 `.github/pull_request_template.md` 与 `AGENTS.md` |

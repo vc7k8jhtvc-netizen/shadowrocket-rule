@@ -50,6 +50,12 @@ const MONITORED_REPOSITORIES = Object.freeze([
     name: 'Maasea/sgmodule',
     repository: 'Maasea/sgmodule',
     purpose: 'Shadowrocket YouTube 增强脚本上游'
+  }),
+  Object.freeze({
+    id: 'sirilLlm',
+    name: 'SirilLM/siri-llm',
+    repository: 'SirilLM/siri-llm',
+    purpose: 'Shadowrocket Siri 大模型模块上游'
   })
 ]);
 
@@ -532,7 +538,7 @@ function renderIssueBody(report) {
     '',
     '1. 查看对应上游发布说明，确认是否存在配置格式、脚本 API 或客户端行为变化（如暂不跟随，可保持本 Issue 开启以静默，或手动关闭以忽略当前版本组合直至上游再次变化）。',
     '2. 如需跟随客户端版本，更新 `config.json` 中对应版本基线；Mihomo 还需同步校验和与下载地址，随后按文档同步 `README.md`、`CHANGELOG.md` 并运行 `npm run version:sync`。',
-    '3. 若检测到 `MetaCubeX/meta-rules-dat` 或 `Maasea/sgmodule` 已归档/停用，请评估迁移至活跃维护的规则或脚本替代源，并更新 `rules/routing-pipeline.json` 或 `YouTube.Enhance.Shadowrocket.sgmodule`。',
+    '3. 若检测到 `MetaCubeX/meta-rules-dat`、`Maasea/sgmodule` 或 `SirilLM/siri-llm` 已归档/停用，请评估迁移至活跃维护的规则或脚本替代源，并更新 `rules/routing-pipeline.json`、`YouTube.Enhance.Shadowrocket.sgmodule` 或 `Siri.LLM.shadowrocket.sgmodule`。',
     '4. 运行 `npm run check:parallel`（已覆盖 `npm test`），验证通过后提交推送；本 Issue 可手动关闭，或等待下次定时巡检 / 手动触发工作流时自动关闭。'
   );
 

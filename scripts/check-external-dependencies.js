@@ -13,7 +13,8 @@ const { validateShadowrocketDomainSetText, validateShadowrocketGeoipText } = req
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const YOUTUBE_PREFIX = 'https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/';
-const MONITORED_REPOSITORIES = Object.freeze(['MetaCubeX/meta-rules-dat', 'Maasea/sgmodule']);
+const SIRI_LLM_SCRIPT_PREFIX = 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/';
+const MONITORED_REPOSITORIES = Object.freeze(['MetaCubeX/meta-rules-dat', 'Maasea/sgmodule', 'SirilLM/siri-llm']);
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
 const RETRY_COUNT = 3;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -21,6 +22,7 @@ const DEFAULT_CONCURRENCY = 5;
 const MIN_BYTES = 16;
 const MIN_MRS_BYTES = 32;
 const MIN_YOUTUBE_BYTES = 512;
+const MIN_SIRI_LLM_BYTES = 512;
 const USER_AGENT = 'shadowrocket-rule-dependency-check';
 
 function ensureTrailingSlash(value) {
@@ -84,6 +86,16 @@ function extractDependencies(root, modulePath, pipeline = loadRoutingPipeline({ 
   };
 }
 
+function extractSiriLlmDependencies(root, modulePath = path.join(root, 'Siri.LLM.shadowrocket.sgmodule')) {
+  const moduleSource = fs.readFileSync(modulePath, 'utf8');
+  const siriLlmUrls = unique([...moduleSource.matchAll(/script-path=(https:\/\/raw\.githubusercontent\.com\/[^,\s]+)/g)].map(match => match[1]));
+  assert(siriLlmUrls.length > 0, 'no Siri LLM external script-path URLs found');
+  for (const url of siriLlmUrls) {
+    assert(url.startsWith(SIRI_LLM_SCRIPT_PREFIX), 'unexpected Siri LLM script URL: ' + url);
+  }
+  return siriLlmUrls;
+}
+
 function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root })) {
   const metaRulesPrefix = ensureTrailingSlash(pipeline.metaRulesBase);
   const selfPrefix = ensureTrailingSlash(pipeline.selfRawBase);
@@ -120,6 +132,13 @@ function validateDependency(kind, url, content) {
   if (kind === 'youtube') {
     assert(url.startsWith(YOUTUBE_PREFIX), 'unexpected YouTube script URL: ' + url);
     assert(bytes >= MIN_YOUTUBE_BYTES, 'upstream YouTube script is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
+    new vm.Script(text, { filename: url });
+    return;
+  }
+
+  if (kind === 'siri-llm') {
+    assert(url.startsWith(SIRI_LLM_SCRIPT_PREFIX), 'unexpected Siri LLM script URL: ' + url);
+    assert(bytes >= MIN_SIRI_LLM_BYTES, 'upstream Siri LLM script is unexpectedly small: ' + url + ' (' + bytes + ' bytes)');
     new vm.Script(text, { filename: url });
     return;
   }
@@ -301,7 +320,8 @@ function writeStepSummary(summaryFile, records, repoRecords = []) {
 
 async function checkExternalDependencies(options = {}) {
   const root = options.root || DEFAULT_ROOT;
-  const modulePath = path.resolve(options.modulePath || path.join(root, 'YouTube.Enhance.Shadowrocket.sgmodule'));
+  const youtubeModulePath = path.resolve(options.modulePath || path.join(root, 'YouTube.Enhance.Shadowrocket.sgmodule'));
+  const siriLlmModulePath = path.resolve(options.siriLlmModulePath || path.join(root, 'Siri.LLM.shadowrocket.sgmodule'));
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const logger = options.logger || new Logger('[external-deps]');
   const concurrency = options.concurrency || DEFAULT_CONCURRENCY;
@@ -311,15 +331,17 @@ async function checkExternalDependencies(options = {}) {
   const repositories = options.repositories !== undefined ? options.repositories : MONITORED_REPOSITORIES;
   assert(typeof fetchImpl === 'function', 'Node.js fetch is unavailable');
 
-  for (const required of [modulePath, path.join(root, 'Shadowrocket_Routing.conf'), path.join(root, 'Clash_Verge_Rev_Script.js'), path.join(root, 'rules', 'routing-pipeline.json')]) {
+  for (const required of [youtubeModulePath, siriLlmModulePath, path.join(root, 'Shadowrocket_Routing.conf'), path.join(root, 'Clash_Verge_Rev_Script.js'), path.join(root, 'rules', 'routing-pipeline.json')]) {
     assert(fs.existsSync(required) && fs.statSync(required).isFile(), 'required file not found: ' + required);
   }
 
   const pipeline = loadRoutingPipeline({ root });
-  const { youtubeUrls, shadowrocketDomainUrls, shadowrocketGeoipUrls, selfUrls } = extractDependencies(root, modulePath, pipeline);
+  const { youtubeUrls, shadowrocketDomainUrls, shadowrocketGeoipUrls, selfUrls } = extractDependencies(root, youtubeModulePath, pipeline);
+  const siriLlmUrls = extractSiriLlmDependencies(root, siriLlmModulePath);
   const clashSpecs = generatedClashDependencies(root, pipeline);
   const rawJobs = [
     ...youtubeUrls.map(url => ({ kind: 'youtube', url })),
+    ...siriLlmUrls.map(url => ({ kind: 'siri-llm', url })),
     ...shadowrocketDomainUrls.map(url => ({ kind: 'shadowrocket-domain-set', url })),
     ...shadowrocketGeoipUrls.map(url => ({ kind: 'shadowrocket-geoip', url })),
     ...selfUrls.map(url => ({ kind: 'self-list', url })),
@@ -388,12 +410,12 @@ async function checkExternalDependencies(options = {}) {
       : `${uniqueErrors.length} external dependency checks failed:\n- ${uniqueErrors.join('\n- ')}`);
   }
 
-  logger.success('Maasea, MetaCubeX and self-hosted live dependencies are reachable and structurally valid (' + uniqueJobs.length + ' unique URLs, ' + records.length + ' checks, ' + repoRecords.length + ' repos)');
+  logger.success('Maasea, SirilLM, MetaCubeX and self-hosted live dependencies are reachable and structurally valid (' + uniqueJobs.length + ' unique URLs, ' + records.length + ' checks, ' + repoRecords.length + ' repos)');
   return uniqueJobs.length;
 }
 
 function usage() {
-  console.log('Usage: node scripts/check-external-dependencies.js [module.sgmodule]');
+  console.log('Usage: node scripts/check-external-dependencies.js [youtube-module.sgmodule]');
 }
 
 async function main() {
@@ -421,6 +443,7 @@ module.exports = {
   checkExternalDependencies,
   checkMonitoredRepositories,
   extractDependencies,
+  extractSiriLlmDependencies,
   runWithConcurrency,
   validateDependency
 };

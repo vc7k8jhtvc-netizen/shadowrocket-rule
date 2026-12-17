@@ -304,7 +304,7 @@ async function runSuite(eol, semaphore) {
     }
   }
 
-  // Shard 3: Shadowrocket, Adult.list, YouTube module, and WestData local contract mutations.
+  // Shard 3: Shadowrocket, Adult.list, YouTube/Siri LLM modules, and WestData local contract mutations.
   async function runShadowrocketAndYoutubeMutations() {
     const ws = createWorkspace(fixtures, contentsByFile, eol);
     try {
@@ -488,6 +488,20 @@ async function runSuite(eol, semaphore) {
       ws.write('YouTube.Enhance.Shadowrocket.sgmodule', mutate(label, 'YouTube.Enhance.Shadowrocket.sgmodule', youtubeModule, '/Maasea/sgmodule/master/', '/Maasea/sgmodule/0123456789abcdef0123456789abcdef01234567/'));
       await check(ws, 'check-youtube-module.js', [], 1, 'unexpected upstream script');
       ws.write('YouTube.Enhance.Shadowrocket.sgmodule', youtubeModule);
+
+      // Siri LLM module negative checks
+      const siriModule = ws.read('Siri.LLM.shadowrocket.sgmodule');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', mutate(label, 'Siri.LLM.shadowrocket.sgmodule', siriModule, 'yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com\n', 'yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com, *.example.com\n'));
+      await check(ws, 'check-siri-llm-module.js', [], 1, 'unexpected Siri LLM MITM scope');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', mutate(label, 'Siri.LLM.shadowrocket.sgmodule', siriModule, 'engine=webview', 'engine=script'));
+      await check(ws, 'check-siri-llm-module.js', [], 1, 'missing option engine=webview');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', mutate(label, 'Siri.LLM.shadowrocket.sgmodule', siriModule, '/SirilLM/siri-llm/main/dist/SiriLLM.request.js', '/SirilLM/siri-llm/0123456789abcdef0123456789abcdef01234567/dist/SiriLLM.request.js'));
+      await check(ws, 'check-siri-llm-module.js', [], 1, 'unexpected upstream script');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', mutate(label, 'Siri.LLM.shadowrocket.sgmodule', siriModule, 'SiriLLM.web = type=http-request', 'SiriLLM.web = type=http-response'));
+      await check(ws, 'check-siri-llm-module.js', [], 1, 'unexpected hook type: SiriLLM.web');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', siriModule + '\n[MITM]\nca-passphrase = test-only\n');
+      await check(ws, 'check-siri-llm-module.js', [], 1, 'must not contain CA material');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', siriModule);
 
       // WestData local contract smoke check
       const basePath = path.join(ws.temp, 'base.conf');

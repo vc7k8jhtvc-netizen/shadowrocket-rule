@@ -95,6 +95,12 @@ function baseRepositories(overrides = {}) {
       pushedAt: '2026-07-19T08:34:04Z',
       htmlUrl: 'https://github.com/Maasea/sgmodule'
     },
+    sirilLlm: {
+      archived: false,
+      disabled: false,
+      pushedAt: '2026-12-17T03:35:42Z',
+      htmlUrl: 'https://github.com/SirilLM/siri-llm'
+    },
     ...overrides
   };
 }
@@ -245,6 +251,14 @@ async function testBuildReportAndIssueBody() {
   assert.match(archivedReport.issueBody, /## 上游仓库明细/);
   assert.match(archivedReport.issueBody, /迁移至活跃维护的规则或脚本替代源/);
 
+  const archivedSiriReport = buildReport(baseConfig(), baseUpstreams(), '2026-12-13T02:23:00.000Z', baseRepositories({
+    sirilLlm: { ...baseRepositories().sirilLlm, archived: true }
+  }));
+  assert.strictEqual(archivedSiriReport.hasArchivedRepos, true);
+  assert.strictEqual(archivedSiriReport.hasAttention, true);
+  assert.match(archivedSiriReport.summary, /SirilLM\/siri-llm/);
+  assert.match(archivedSiriReport.issueBody, /SirilLM\/siri-llm/);
+
   const fenced = wrapPlainTextFence('hello ``` world');
   assert.ok(fenced.startsWith('````text\n') && fenced.endsWith('\n````'));
 }
@@ -349,6 +363,9 @@ async function testNetworkCollectionAndFailures() {
       if (url.endsWith('/repos/Maasea/sgmodule')) {
         return response({ full_name: 'Maasea/sgmodule', archived: false, disabled: false, pushed_at: '2026-07-19T08:34:04Z', html_url: 'https://github.com/Maasea/sgmodule' });
       }
+      if (url.endsWith('/repos/SirilLM/siri-llm')) {
+        return response({ full_name: 'SirilLM/siri-llm', archived: false, disabled: false, pushed_at: '2026-12-17T03:35:42Z', html_url: 'https://github.com/SirilLM/siri-llm' });
+      }
       throw new Error('unexpected URL: ' + url);
     };
 
@@ -360,12 +377,12 @@ async function testNetworkCollectionAndFailures() {
       now: new Date('2026-12-13T02:23:00.000Z'),
       logger: silentLogger
     });
-    assert.strictEqual(calls.length, 5);
+    assert.strictEqual(calls.length, 6);
     assert.ok(calls.every(call => call.headers.Authorization === 'Bearer test-token' || call.url.includes('itunes.apple.com')));
     assert.strictEqual(report.hasUpdates, true);
     assert.strictEqual(report.hasArchivedRepos, false);
     assert.strictEqual(report.sources[0].latestVersion, '2.2.94');
-    assert.strictEqual(report.repositories.length, 2);
+    assert.strictEqual(report.repositories.length, 3);
 
     await expectReject('draft release', () => collectUpstreamVersions({
       retryDelayMs: 0,
@@ -403,6 +420,7 @@ async function testNetworkCollectionAndFailures() {
     }), /Maasea\/sgmodule/);
     assert.strictEqual(repoErr.failures.length, 1);
     assert.strictEqual(repoErr.partialRepositories.metaRulesDat.archived, false);
+    assert.strictEqual(repoErr.partialRepositories.sirilLlm.archived, false);
 
     const multiErr = await expectReject('multiple failures aggregated', () => checkUpstreamUpdates({
       root: temp,
@@ -419,6 +437,7 @@ async function testNetworkCollectionAndFailures() {
     assert.strictEqual(multiErr.failures.length, 3);
     assert.strictEqual(multiErr.partialUpstreams.mihomo.latestVersion, 'v1.19.33');
     assert.strictEqual(multiErr.partialRepositories.maaseaSgmodule.archived, false);
+    assert.strictEqual(multiErr.partialRepositories.sirilLlm.archived, false);
 
     const failureMd = renderFailureSummary(
       baseConfig(),

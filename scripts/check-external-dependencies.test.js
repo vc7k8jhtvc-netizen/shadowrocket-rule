@@ -11,11 +11,13 @@ const {
   checkExternalDependencies,
   checkMonitoredRepositories,
   extractDependencies,
+  extractSiriLlmDependencies,
   validateDependency
 } = require('./check-external-dependencies');
 
 const silentLogger = { info() {}, success() {}, warn() {}, error() {} };
 const youtubeScript = '/* upstream fixture */\nconst ok = true;\n' + '/* padding */\n'.repeat(64);
+const siriScript = '/* upstream Siri LLM fixture */\nconst ok = true;\n' + '/* padding */\n'.repeat(64);
 const validMrsBuffer = Buffer.concat([ZSTD_MAGIC, Buffer.from('MRS1' + '0'.repeat(48), 'utf8')]);
 
 function textResponse(text) {
@@ -40,9 +42,13 @@ function fixtureFor(url, scenario) {
     if (scenario === 'archived-maasea' && repo === 'Maasea/sgmodule') {
       return textResponse(JSON.stringify({ full_name: repo, archived: true, disabled: false, pushed_at: '2026-12-01T00:00:00Z' }));
     }
+    if (scenario === 'archived-siril' && repo === 'SirilLM/siri-llm') {
+      return textResponse(JSON.stringify({ full_name: repo, archived: true, disabled: false, pushed_at: '2026-12-01T00:00:00Z' }));
+    }
     return textResponse(JSON.stringify({ full_name: repo, archived: false, disabled: false, pushed_at: '2026-12-12T00:00:00Z' }));
   }
   if (url.includes('/Script/Youtube/')) return textResponse(youtubeScript);
+  if (url.includes('/SirilLM/siri-llm/main/dist/')) return textResponse(siriScript);
   if (url.endsWith('.mrs')) {
     if (scenario === 'invalid-mrs-magic') return binaryResponse(Buffer.from('not-a-zstd-mrs-payload-at-all-1234567890', 'utf8'));
     if (scenario === 'tiny-mrs') return binaryResponse(Buffer.concat([ZSTD_MAGIC, Buffer.from('tiny', 'utf8')]));
@@ -92,9 +98,31 @@ async function main() {
     const noUrlModule = path.join(temp, 'no-url.sgmodule');
     fs.writeFileSync(noUrlModule, '[Script]\n# no external script-path\n');
 
+    const validSiriModule = path.join(temp, 'valid-siri.sgmodule');
+    fs.writeFileSync(validSiriModule, [
+      '[Script]',
+      'SiriLLM.request = type=http-request,script-path=https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js'
+    ].join('\n'));
+    const badSiriUrlModule = path.join(temp, 'bad-siri-url.sgmodule');
+    fs.writeFileSync(badSiriUrlModule, [
+      '[Script]',
+      'SiriLLM.request = type=http-request,script-path=https://raw.githubusercontent.com/example/repo/main/SiriLLM.request.js'
+    ].join('\n'));
+    const noSiriUrlModule = path.join(temp, 'no-siri-url.sgmodule');
+    fs.writeFileSync(noSiriUrlModule, '[Script]\n# no external script-path\n');
+
     await expectFailure('unexpected YouTube URL', () => extractDependencies(DEFAULT_ROOT, badUrlModule), 'unexpected YouTube script URL');
     await expectFailure('missing YouTube URL', () => extractDependencies(DEFAULT_ROOT, noUrlModule), 'no YouTube external script-path URLs');
-
+    await expectFailure('unexpected Siri LLM URL', () => extractSiriLlmDependencies(DEFAULT_ROOT, badSiriUrlModule), 'unexpected Siri LLM script URL');
+    await expectFailure('missing Siri LLM URL', () => extractSiriLlmDependencies(DEFAULT_ROOT, noSiriUrlModule), 'no Siri LLM external script-path URLs');
+    const extractedSiri = extractSiriLlmDependencies(DEFAULT_ROOT, validSiriModule);
+    if (!extractedSiri.includes('https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js')) {
+      throw new Error('extractSiriLlmDependencies must include the request script');
+    }
+    const defaultSiriUrls = extractSiriLlmDependencies(DEFAULT_ROOT);
+    if (defaultSiriUrls.length !== 4) {
+      throw new Error('default Siri LLM module must expose four upstream script URLs');
+    }
     const extracted = extractDependencies(DEFAULT_ROOT, validModule);
     if (!extracted.selfUrls.some(url => url.endsWith('/Adult.list'))) {
       throw new Error('extractDependencies must include self-hosted Adult.list');
@@ -142,6 +170,11 @@ async function main() {
         throw new Error('monitored repo must be checked once: ' + repo);
       }
     }
+    for (const url of defaultSiriUrls) {
+      if (fetchCounts.get(url) !== 1) {
+        throw new Error('Siri LLM script must be checked once: ' + url);
+      }
+    }
     if (peakInFlight < 2 || peakInFlight > 4) {
       throw new Error('expected bounded concurrency between 2 and 4, got peak=' + peakInFlight);
     }
@@ -149,7 +182,7 @@ async function main() {
     if (!summaryText.includes('External Dependency Check Summary') || !summaryText.includes('/Adult.list')) {
       throw new Error('step summary missing Adult.list table entry');
     }
-    if (!summaryText.includes('Upstream Repository Health') || !summaryText.includes('MetaCubeX/meta-rules-dat')) {
+    if (!summaryText.includes('Upstream Repository Health') || !summaryText.includes('MetaCubeX/meta-rules-dat') || !summaryText.includes('SirilLM/siri-llm')) {
       throw new Error('step summary missing Upstream Repository Health table entry');
     }
 
@@ -160,7 +193,8 @@ async function main() {
       ['unconverted-domain-set', 'DOMAIN-SET'],
       ['missing-no-resolve-geoip', 'no-resolve'],
       ['archived-metacubex', 'upstream repository is archived: MetaCubeX/meta-rules-dat'],
-      ['archived-maasea', 'upstream repository is archived: Maasea/sgmodule']
+      ['archived-maasea', 'upstream repository is archived: Maasea/sgmodule'],
+      ['archived-siril', 'upstream repository is archived: SirilLM/siri-llm']
     ]) {
       await expectFailure(scenario, () => checkExternalDependencies({
         modulePath: validModule,
@@ -189,7 +223,7 @@ async function main() {
       fetchImpl: async url => fixtureFor(url, 'valid'),
       logger: silentLogger
     });
-    if (repoResults.length !== 2 || !repoResults.every(item => item.ok && item.archived === false)) {
+    if (repoResults.length !== 3 || !repoResults.every(item => item.ok && item.archived === false)) {
       throw new Error('checkMonitoredRepositories failed on valid active repos');
     }
 
@@ -197,8 +231,10 @@ async function main() {
     validateDependency('clash:domain:mrs', 'https://example.invalid/geosite.mrs', validMrsBuffer);
     validateDependency('clash:ipcidr:mrs', 'https://example.invalid/geoip.mrs', validMrsBuffer);
     await expectFailure('bad mrs payload', () => Promise.resolve(validateDependency('clash:domain:mrs', 'https://example.invalid/bad.mrs', Buffer.from('<!doctype html><html>404</html>', 'utf8'))), 'HTML/error content');
-    validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');
-    validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\nDOMAIN-SUFFIX,foo.example\n');
+    validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', siriScript);
+    await expectFailure('bad Siri LLM script URL', () => Promise.resolve(validateDependency('siri-llm', 'https://example.invalid/SiriLLM.request.js', siriScript)), 'unexpected Siri LLM script URL');
+    await expectFailure('tiny Siri LLM script', () => Promise.resolve(validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', '/* tiny */')), 'unexpectedly small');
+    validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');    validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\nDOMAIN-SUFFIX,foo.example\n');
     await expectFailure('leading-dot text domain', () => Promise.resolve(validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\n.example.com\nDOMAIN-SUFFIX,foo.example\n')), "leading '.'");
 
     console.log('PASS: external dependency checker offline regressions');

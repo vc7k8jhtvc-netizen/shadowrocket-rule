@@ -11,6 +11,7 @@ on:
       - 'scripts/sync-shadowrocket-rules.test.js'
       - 'scripts/check-clash-script.js'
       - 'scripts/check-youtube-module.js'
+      - 'scripts/check-siri-llm-module.js'
       - 'scripts/lib/routing-pipeline-loader.js'
       - 'scripts/lib/proxy-groups-loader.js'
       - 'scripts/lib/clash-sandbox.js'
@@ -23,6 +24,7 @@ on:
       - 'Clash_Verge_Rev_Script.js'
       - 'Shadowrocket_Routing.conf'
       - 'YouTube.Enhance.Shadowrocket.sgmodule'
+      - 'Siri.LLM.shadowrocket.sgmodule'
   pull_request:
     branches: [main]
     paths:
@@ -33,6 +35,7 @@ on:
       - 'scripts/sync-shadowrocket-rules.test.js'
       - 'scripts/check-clash-script.js'
       - 'scripts/check-youtube-module.js'
+      - 'scripts/check-siri-llm-module.js'
       - 'scripts/lib/routing-pipeline-loader.js'
       - 'scripts/lib/proxy-groups-loader.js'
       - 'scripts/lib/clash-sandbox.js'
@@ -45,6 +48,7 @@ on:
       - 'Clash_Verge_Rev_Script.js'
       - 'Shadowrocket_Routing.conf'
       - 'YouTube.Enhance.Shadowrocket.sgmodule'
+      - 'Siri.LLM.shadowrocket.sgmodule'
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
@@ -69,6 +73,8 @@ jobs:
         run: node scripts/check-external-dependencies.test.js
       - name: Validate local YouTube module contract
         run: node scripts/check-youtube-module.js
+      - name: Validate local Siri LLM module contract
+        run: node scripts/check-siri-llm-module.js
 
   live-upstreams:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -81,7 +87,9 @@ jobs:
           node-version: '22'
       - name: Validate local YouTube module contract
         run: node scripts/check-youtube-module.js
-      - name: Smoke-test live Maasea, MetaCubeX and self-hosted dependencies
+      - name: Validate local Siri LLM module contract
+        run: node scripts/check-siri-llm-module.js
+      - name: Smoke-test live Maasea, SirilLM, MetaCubeX and self-hosted dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-external-dependencies.js
