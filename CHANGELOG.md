@@ -1,5 +1,9 @@
 # 变更记录
 
+## 2026-12-23
+
+- 内部版本升至 `v2.8.4`：跟随上游基线，Clash Verge Rev 最低版本升至 `v2.6.0`（内置内核已对齐 Mihomo `v1.19.35`），Shadowrocket 基线升至 `2.2.94`。
+
 ## 2026-12-17
 
 - 内部版本升至 `v2.8.3`：`🎬 流媒体` 新增 HBO / Max 与 Apple TV+ 规则集（Apple TV+ 规则置于 `🍎 Apple` 前避免被直连截流）；将 Supabase 相关域名（`supabase.com` / `supabase.co` / `supabase.in`）从 `🤖 AI` 移入 `💻 开发工具`。

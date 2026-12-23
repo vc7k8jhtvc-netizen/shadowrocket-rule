@@ -1,6 +1,6 @@
 # Shadowrocket / Clash Verge Rev 分流配置
 
-适用于 WestData 订阅的个人分流配置。双端保持一致的业务分组与“中国大陆直连、其余未知流量默认代理”语义，不含广告黑名单或广告策略组；内部版本为 `v2.8.3`。
+适用于 WestData 订阅的个人分流配置。双端保持一致的业务分组与“中国大陆直连、其余未知流量默认代理”语义，不含广告黑名单或广告策略组；内部版本为 `v2.8.4`。
 
 ## Shadowrocket 快速配置
 
@@ -11,7 +11,7 @@
 - **规则集来源**：除 [Adult.list](Adult.list) 外，22 份规则列表托管于 [rules/shadowrocket](rules/shadowrocket)，每周由 GitHub Actions 从 `MetaCubeX/meta-rules-dat` 自动同步。
 - **可选 YouTube 增强**：[下载 YouTube.Enhance.Shadowrocket.sgmodule](https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/YouTube.Enhance.Shadowrocket.sgmodule)，提供去广告、画中画、后台播放与默认屏蔽 Shorts（脚本跟随 Maasea `master`，仅对 YouTube 专属域名启用 MITM，不含 CA 材料）。
 - **可选 Siri 大模型**：[下载 Siri.LLM.shadowrocket.sgmodule](https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Siri.LLM.shadowrocket.sgmodule)，将 Siri 问答、写作、视觉智能与画图接入自选大模型（需开启 MITM 并信任证书，密钥与模型名在「设置 → 千问 → 反馈与申诉」填写，不写入仓库；要求 Shadowrocket 2.2.78+）。
-- **客户端基线**：Shadowrocket 客户端：上游最新版为 `2.2.93`。
+- **客户端基线**：Shadowrocket 客户端：上游最新版为 `2.2.94`。
 
 ## Clash Verge Rev 快速配置
 
@@ -19,7 +19,7 @@
 2. 运行模式选「规则」，并关闭应用层「DNS 覆写」以继承订阅 DNS / hosts / IPv6 与相关依赖。
 3. 空地区节点池按 `REJECT` 失败关闭；全部 23 个外部规则集（22 个 MetaCubeX `.mrs` + `Adult.list`）经 `🚀 默认代理` 拉取（若 `🇭🇰 香港` 无节点，先切至其他地区再刷新规则集）。
 
-- **客户端基线**：Clash Verge Rev `v2.5.10` 正式版（CI 校验内核对齐 Mihomo `v1.19.35`；Windows 覆盖安装前先完全退出客户端）。
+- **客户端基线**：Clash Verge Rev `v2.6.0` 正式版（CI 校验内核对齐 Mihomo `v1.19.35`；Windows 覆盖安装前先完全退出客户端）。
 
 ## 业务分组与默认出口
 
