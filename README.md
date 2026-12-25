@@ -26,7 +26,7 @@
 | 策略组 | 默认出口 | 覆盖范围与说明 |
 |---|---|---|
 | 🚀 默认代理 | 🇭🇰 香港 | 核心选择器，可选 5 个地区及 `👆 手动选择` |
-| 🤖 AI | 🇸🇬 新加坡 | OpenAI、Gemini / Antigravity、Claude、Grok、GitHub/Microsoft Copilot、Cursor、Perplexity、OpenRouter、Poe、Manus、Canva 国际版、Exa / Tavily / Jina、Hugging Face 及个人中转（详见 [rules/ai-rules.json](rules/ai-rules.json)；共享 SaaS / Google 公共主机保持原分流） |
+| 🤖 AI | 🇸🇬 新加坡 | OpenAI、Gemini / Antigravity、Claude、Grok、GitHub/Microsoft Copilot、Cursor、Perplexity、OpenRouter、OpenCode、Poe、Manus、Canva 国际版、Exa / Tavily / Jina、Hugging Face 及个人中转（详见 [rules/ai-rules.json](rules/ai-rules.json)；共享 SaaS / Google 公共主机保持原分流） |
 | 🎬 流媒体 | 🇸🇬 新加坡 | Netflix、Disney+、Prime Video、HBO / Max、Apple TV+（Apple TV+ 置于 `🍎 Apple` 前；上海迪士尼官网走直连） |
 | 🍎 Apple / 🪟 Microsoft | DIRECT | MetaCubeX `apple`（含 `17.0.0.0/8`）与 `microsoft` 规则集，置于海外代理分组后防 CDN 误劫持 |
 | 🔎 Google | 🚀 默认代理 | 非 AI 的 Google 服务 |
@@ -44,7 +44,7 @@
 | 样本 | 预期出口 |
 |---|---|
 | `deepseek.com`、`snssdk.com`、`canva.cn`、`shanghaidisneyresort.com`、`bilibili.com` | `DIRECT` |
-| `chatgpt.com`、`gemini.google.com`、`claude.ai`、`grok.com`、`api.githubcopilot.com`、`cursor.com`、`canva.com`、`huggingface.co` | `🤖 AI` |
+| `chatgpt.com`、`gemini.google.com`、`claude.ai`、`grok.com`、`api.githubcopilot.com`、`cursor.com`、`opencode.ai`、`canva.com`、`huggingface.co` | `🤖 AI` |
 | `netflix.com`、`disneyplus.com`、`primevideo.com`、`hbomax.com`、`tv.apple.com` | `🎬 流媒体` |
 | `tiktok.com`、`instagram.com`、`threads.net`、`facebook.com` | `📱 社交媒体` |
 | `youtube.com` | `▶️ YouTube` |

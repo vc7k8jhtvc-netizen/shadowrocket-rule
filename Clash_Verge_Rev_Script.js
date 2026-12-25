@@ -714,7 +714,7 @@ function main(config) {
     'DOMAIN-SUFFIX,canva-hosted-embed.com,🤖 AI',
     'DOMAIN-SUFFIX,canvacode.com,🤖 AI',
     'DOMAIN-SUFFIX,canvastatus.com,🤖 AI',
-    // Cursor / Perplexity / OpenRouter / Poe / Manus
+    // Cursor / Perplexity / OpenRouter / OpenCode / Poe / Manus
     'DOMAIN-SUFFIX,cursor.com,🤖 AI',
     'DOMAIN-SUFFIX,cursor.sh,🤖 AI',
     'DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI',
@@ -723,6 +723,7 @@ function main(config) {
     'DOMAIN-SUFFIX,perplexity.com,🤖 AI',
     'DOMAIN-SUFFIX,pplx.ai,🤖 AI',
     'DOMAIN-SUFFIX,openrouter.ai,🤖 AI',
+    'DOMAIN-SUFFIX,opencode.ai,🤖 AI',
     'DOMAIN-SUFFIX,poe.com,🤖 AI',
     'DOMAIN-SUFFIX,poecdn.net,🤖 AI',
     'DOMAIN-SUFFIX,manus.im,🤖 AI',
