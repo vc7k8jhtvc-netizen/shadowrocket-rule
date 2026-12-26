@@ -50,7 +50,7 @@ function wildcardPattern(host) {
   return host
     .split('*')
     .map(part => part.replace(/[.+?^$()|\[\]\\]/g, '\\$&'))
-    .join('[^.]*');
+    .join('.*');
 }
 
 function matchDomainRule(rule, host) {

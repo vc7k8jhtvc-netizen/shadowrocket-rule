@@ -25,6 +25,9 @@ const siriWebBundleWithInlineHtml = [
   '/* padding */\n'.repeat(64)
 ].join('\n');
 const validMrsBuffer = Buffer.concat([ZSTD_MAGIC, Buffer.from('MRS1' + '0'.repeat(48), 'utf8')]);
+const validateSyntheticMrs = (buffer, url, behavior) => {
+  if (!buffer.equals(validMrsBuffer)) throw new Error('synthetic corrupt mrs stream: ' + behavior);
+};
 
 function textResponse(text) {
   return { ok: true, status: 200, text: async () => text };
@@ -58,6 +61,7 @@ function fixtureFor(url, scenario) {
   if (url.endsWith('.mrs')) {
     if (scenario === 'invalid-mrs-magic') return binaryResponse(Buffer.from('not-a-zstd-mrs-payload-at-all-1234567890', 'utf8'));
     if (scenario === 'tiny-mrs') return binaryResponse(Buffer.concat([ZSTD_MAGIC, Buffer.from('tiny', 'utf8')]));
+    if (scenario === 'corrupt-mrs') return binaryResponse(Buffer.concat([ZSTD_MAGIC, Buffer.alloc(40, 0xff)]));
     return binaryResponse(validMrsBuffer);
   }
   if (scenario === 'empty-adult' && url.endsWith('/Adult.list')) {
@@ -157,6 +161,7 @@ async function main() {
     const fetchCounts = new Map();
     const summaryFile = path.join(temp, 'step-summary.md');
     const checked = await checkExternalDependencies({
+      mrsValidator: validateSyntheticMrs,
       modulePath: validModule,
       concurrency: 4,
       retryDelayMs: 0,
@@ -201,6 +206,7 @@ async function main() {
     for (const [scenario, diagnostic] of [
       ['empty-adult', 'no active entries'],
       ['invalid-mrs-magic', 'not a valid zstd-compressed MRS payload'],
+      ['corrupt-mrs', 'synthetic corrupt mrs stream'],
       ['tiny-mrs', 'unexpectedly small'],
       ['unconverted-domain-set', 'DOMAIN-SET'],
       ['missing-no-resolve-geoip', 'no-resolve'],
@@ -209,6 +215,7 @@ async function main() {
       ['archived-siril', 'upstream repository is archived: SirilLM/siri-llm']
     ]) {
       await expectFailure(scenario, () => checkExternalDependencies({
+        mrsValidator: validateSyntheticMrs,
         modulePath: validModule,
         retryDelayMs: 0,
         summaryFile: '',
@@ -218,6 +225,7 @@ async function main() {
     }
 
     await expectFailure('multiple failures aggregated', () => checkExternalDependencies({
+      mrsValidator: validateSyntheticMrs,
       modulePath: validModule,
       retryDelayMs: 0,
       summaryFile: '',
@@ -241,8 +249,8 @@ async function main() {
 
     await expectFailure('HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '<!doctype html><html>not found</html>')), 'HTML/error content');
     await expectFailure('leading-whitespace HTML response', () => Promise.resolve(validateDependency('shadowrocket', 'https://example.invalid/list', '\n  <html><body>not found</body></html>')), 'HTML/error content');
-    validateDependency('clash:domain:mrs', 'https://example.invalid/geosite.mrs', validMrsBuffer);
-    validateDependency('clash:ipcidr:mrs', 'https://example.invalid/geoip.mrs', validMrsBuffer);
+    validateDependency('clash:domain:mrs', 'https://example.invalid/geosite.mrs', validMrsBuffer, { mrsValidator: validateSyntheticMrs });
+    validateDependency('clash:ipcidr:mrs', 'https://example.invalid/geoip.mrs', validMrsBuffer, { mrsValidator: validateSyntheticMrs });
     await expectFailure('bad mrs payload', () => Promise.resolve(validateDependency('clash:domain:mrs', 'https://example.invalid/bad.mrs', Buffer.from('<!doctype html><html>404</html>', 'utf8'))), 'HTML/error content');
     validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', siriScript);
     validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.web.js', siriWebBundleWithInlineHtml);
@@ -250,6 +258,23 @@ async function main() {
     await expectFailure('tiny Siri LLM script', () => Promise.resolve(validateDependency('siri-llm', 'https://raw.githubusercontent.com/SirilLM/siri-llm/main/dist/SiriLLM.request.js', '/* tiny */')), 'unexpectedly small');
     validateDependency('clash:classical:text', 'https://example.invalid/Adult.list', '# fixture\nDOMAIN-SUFFIX,jable.tv\n');    validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\nDOMAIN-SUFFIX,foo.example\n');
     await expectFailure('leading-dot text domain', () => Promise.resolve(validateDependency('clash:domain:text', 'https://example.invalid/domain.txt', '# fixture\n+.example.com\n.example.com\nDOMAIN-SUFFIX,foo.example\n')), "leading '.'");
+
+    const sanitizedSummary = path.join(temp, 'sanitized-summary.md');
+    await expectFailure('markdown summary sanitization', () => checkExternalDependencies({
+      mrsValidator: () => { throw new Error('[phish](https://evil.invalid) @evil <img src=x>'); },
+      modulePath: validModule,
+      retryDelayMs: 0,
+      summaryFile: sanitizedSummary,
+      fetchImpl: async url => fixtureFor(url, 'valid'),
+      logger: silentLogger
+    }), 'external dependency checks failed');
+    const sanitizedText = fs.readFileSync(sanitizedSummary, 'utf8');
+    if (sanitizedText.includes('@evil') || sanitizedText.includes('<img')) {
+      throw new Error('step summary did not escape untrusted Markdown/html');
+    }
+    if (!sanitizedText.includes('&#64;evil') || !sanitizedText.includes('&lt;img')) {
+      throw new Error('step summary sanitization entities missing');
+    }
 
     console.log('PASS: external dependency checker offline regressions');
   } finally {

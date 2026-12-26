@@ -1,5 +1,11 @@
 # 变更记录
 
+## 2026-12-26
+
+- 内部版本升至 `v2.8.5`：规则集固定到 `MetaCubeX/meta-rules-dat` commit，Shadowrocket 列表与 `rules/shadowrocket-manifest.json` 同步生成；每周工作流改为创建/更新待审 PR，不再直接推送 `main`，并拒绝未列入白名单的单标签 TLD 后缀。
+- 中国大陆分流改由 `cn` 域名集与 `China_IP` 规则集覆盖，移除 `GEOIP,CN` 运行时兜底以消除 Shadowrocket 编译优先级与 Clash DNS 解析偏差；Clash 默认启用 HTTP/TLS/QUIC 嗅探，保留 `sniffer`/`tun`/`type:file` 依赖并改由 `👆 手动选择` 拉取规则集。
+- 补齐 OpenCode（`opencode.ai` → `🤖 AI`）路由回归与变更记录，新增跨 SSOT 首命中校验、CIDR/Provider ID 校验、敏感信息扫描盲区修复、真实 Mihomo `.mrs` 校验、原子同步和离线 `MIHOMO_BIN` 验证。
+
 ## 2026-12-23
 
 - 内部版本升至 `v2.8.4`：跟随上游基线，Clash Verge Rev 最低版本升至 `v2.6.0`（内置内核已对齐 Mihomo `v1.19.35`），Shadowrocket 基线升至 `2.2.94`。

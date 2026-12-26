@@ -132,6 +132,24 @@ function truncate(value, limit) {
   return text.slice(0, Math.max(0, limit - 1)).trimEnd() + '…';
 }
 
+function summarySafeCell(value, limit = 200) {
+  let text = Array.from(String(value == null ? '' : value), ch => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127 ? ' ' : ch;
+  }).join('').trim().split(' ').filter(Boolean).join(' ');
+  text = truncate(text, limit);
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .split('|').join('&#124;')
+    .split('@').join('&#64;')
+    .split(String.fromCharCode(96)).join('&#96;');
+}
+
+
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -433,8 +451,8 @@ function renderFailureSummary(config, failures, partialUpstreams = {}, generated
       : '-';
     const failure = failureById.get(spec.id);
     if (failure) {
-      const detail = String(failure.error && failure.error.message || failure.error || 'unknown error').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-      return '| ' + spec.name + ' | ' + baseline + ' | ❌ 检测失败 | ' + truncate(detail, 200) + ' |';
+      const detail = summarySafeCell(failure.error && failure.error.message || failure.error || 'unknown error', 200);
+      return '| ' + spec.name + ' | ❌ 检测失败 | <code>' + detail + '</code> |';
     }
     const fetched = partialUpstreams[spec.id];
     const latest = fetched && fetched.latestVersion
@@ -465,8 +483,8 @@ function renderFailureSummary(config, failures, partialUpstreams = {}, generated
       ...MONITORED_REPOSITORIES.map(spec => {
         const failure = failureById.get(spec.id);
         if (failure) {
-          const detail = String(failure.error && failure.error.message || failure.error || 'unknown error').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-          return '| ' + spec.name + ' | ❌ 检测失败 | ' + truncate(detail, 200) + ' |';
+        const detail = summarySafeCell(failure.error && failure.error.message || failure.error || 'unknown error', 200);
+        return '| ' + spec.name + ' | ❌ 检测失败 | <code>' + detail + '</code> |';
         }
         const fetched = partialRepositories[spec.id];
         if (!fetched) return '| ' + spec.name + ' | - | 未检测 |';
@@ -810,6 +828,7 @@ module.exports = {
   renderFailureSummary,
   renderIssueBody,
   renderSummary,
+  summarySafeCell,
   wrapPlainTextFence,
   writeGitHubOutputs,
   writeTextFile

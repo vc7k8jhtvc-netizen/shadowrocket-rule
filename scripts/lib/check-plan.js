@@ -14,7 +14,12 @@ const REQUIRED_FILES = Object.freeze([
   'Siri.LLM.shadowrocket.sgmodule',
   'README.md',
   'CHANGELOG.md',
+  'DEVELOPMENT.md',
+  'SECURITY.md',
+  'AGENTS.md',
+  '.github/pull_request_template.md',
   'rules/ai-rules.json',
+  'rules/shadowrocket-manifest.json',
   'rules/proxy-groups.json',
   'rules/routing-pipeline.json'
 ]);
@@ -35,7 +40,7 @@ const TASKS = Object.freeze({
   aiSync: nodeTask('ai-sync', 'AI rules sync', 'scripts/sync-ai-rules.js', ['--check']),
   groupSync: nodeTask('group-sync', 'Proxy groups sync', 'scripts/sync-proxy-groups.js', ['--check']),
   routingSync: nodeTask('routing-sync', 'Routing pipeline sync', 'scripts/sync-routing-pipeline.js', ['--check']),
-  shadowrocketRulesSync: nodeTask('shadowrocket-rules-sync', 'Shadowrocket rules validation', 'scripts/sync-shadowrocket-rules.js', ['--validate-local']),
+  shadowrocketRulesSync: nodeTask('shadowrocket-rules-sync', 'Shadowrocket rules and manifest validation', 'scripts/sync-shadowrocket-rules.js', ['--validate-local']),
   versionSync: nodeTask('version-sync', 'Version metadata sync', 'scripts/sync-version.js', ['--check']),
   unitTests: nodeTask('unit-tests', 'In-process unit tests', 'scripts/test-unit.js'),
   shadowrocket: nodeTask('shadowrocket', 'Shadowrocket routing', 'scripts/check-shadowrocket-routing.js'),
@@ -49,6 +54,7 @@ const TASKS = Object.freeze({
   externalRegressions: nodeTask('external-regressions', 'External dependency regressions', 'scripts/check-external-dependencies.test.js'),
   upstreamRegressions: nodeTask('upstream-regressions', 'Upstream update regressions', 'scripts/check-upstream-updates.test.js'),
   shadowrocketRulesTests: nodeTask('shadowrocket-rules-tests', 'Shadowrocket rules regressions', 'scripts/sync-shadowrocket-rules.test.js'),
+  metaPinTests: nodeTask('meta-pin-tests', 'Meta rules pin regressions', 'scripts/update-meta-rules-pin.test.js'),
   version: nodeTask('version', 'Version consistency', 'scripts/check-version.js'),
   mihomoRuntime: nodeTask('mihomo-runtime', 'Mihomo runtime', 'scripts/check-mihomo-runtime.js')
 });
@@ -84,6 +90,7 @@ const PROFILES = Object.freeze({
     TASKS.externalRegressions,
     TASKS.upstreamRegressions,
     TASKS.shadowrocketRulesTests,
+    TASKS.metaPinTests,
     TASKS.version
   ])
 });

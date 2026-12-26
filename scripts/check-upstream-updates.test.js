@@ -16,6 +16,7 @@ const {
   parseArgs,
   parseVersionParts,
   renderFailureSummary,
+  summarySafeCell,
   wrapPlainTextFence,
   writeGitHubOutputs,
   writeTextFile
@@ -450,6 +451,10 @@ async function testNetworkCollectionAndFailures() {
     assert.match(failureMd, /✅ 已获取/);
     assert.match(failureMd, /✅ 活跃/);
     assert.match(failureMd, /已跳过 Issue 创建与关闭操作/);
+    const safeCell = summarySafeCell('[phish](https://evil.invalid) @evil | <img src=x>', 200);
+    assert(!safeCell.includes('@evil') && safeCell.includes('&#64;evil'), 'summary cell must entity-encode mentions');
+    assert(!safeCell.includes('|') && safeCell.includes('&#124;'), 'summary cell must entity-encode table pipes');
+    assert(!safeCell.includes('<img') && safeCell.includes('&lt;img'), 'summary cell must HTML-escape untrusted markup');
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

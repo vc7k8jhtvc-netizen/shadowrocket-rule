@@ -1,6 +1,6 @@
 /**
  * Clash Verge Rev 订阅扩展脚本
- * 版本：v2.8.4
+ * 版本：v2.8.5
  * 与小火箭分流策略保持一致。
  * 继承订阅 DNS / hosts / 节点入口，重建代理组和正常分流。
  * 不加载通用 Advertising 广告黑名单；YouTube 增强为 Shadowrocket 专属模块。
@@ -142,14 +142,22 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
     return retained;
   };
 
-  const ruleProviderNames = new Set([...Object.keys(ruleProviders), ...Object.keys(originalRuleProviders)]);
+  const projectProviderIds = Object.keys(ruleProviders);
+  const ruleProviderNames = new Set([...projectProviderIds, ...Object.keys(originalRuleProviders)]);
   const usedRulePaths = new Set(Object.values(ruleProviders).map(p => p.path).filter(Boolean).map(normalizeRulePath));
+  const projectRulePathOwners = new Map();
+  for (const id of projectProviderIds) {
+    const provider = ruleProviders[id];
+    if (provider && typeof provider.path === 'string' && provider.path) {
+      projectRulePathOwners.set(normalizeRulePath(provider.path), id);
+    }
+  }
 
-  // 保留被订阅 DNS 引用的原始 rule-provider，必要时重命名并隔离本地缓存路径
-  const preserveDnsRule = name => {
+  // 为被订阅引用的规则集生成私有名称；HTTP 缓存路径冲突时隔离重命名，type:file 绝不改写源路径
+  const preserveRuleProvider = (name, referenceLabel = '订阅规则') => {
     if (retainedRuleProviders.has(name)) return retainedRuleProviders.get(name);
     if (!Object.prototype.hasOwnProperty.call(originalRuleProviders, name)) {
-      throw new Error('订阅 DNS 引用的规则集不存在。');
+      throw new Error(referenceLabel + ' 引用的规则集不存在。');
     }
     const retainedName = privateName('__subscription_rule_', ruleProviderNames);
     retainedRuleProviders.set(name, retainedName);
@@ -157,14 +165,34 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
     if (typeof retainedProvider.path === 'string' && retainedProvider.path) {
       const normalizedPath = normalizeRulePath(retainedProvider.path);
       if (usedRulePaths.has(normalizedPath)) {
-        const extMatch = retainedProvider.path.match(/(\.[A-Za-z0-9]+)$/);
-        const ext = extMatch ? extMatch[1] : '.yaml';
-        let candidate = `./rule_providers/${retainedName}${ext}`;
-        let suffix = 1;
-        while (usedRulePaths.has(normalizeRulePath(candidate))) {
-          candidate = `./rule_providers/${retainedName}_${suffix++}${ext}`;
+        if (retainedProvider.type === 'file') {
+          const projectId = projectRulePathOwners.get(normalizedPath);
+          if (projectId) {
+            const projectProvider = ruleProviders[projectId];
+            const extMatch = projectProvider.path.match(/(\.[A-Za-z0-9]+)$/);
+            const ext = extMatch ? extMatch[1] : '.yaml';
+            const safeId = String(projectId).replace(/[^A-Za-z0-9_.-]/g, '_') || 'provider';
+            let candidate = './rule_providers/project-' + safeId + ext;
+            let suffix = 1;
+            while (usedRulePaths.has(normalizeRulePath(candidate))) {
+              candidate = './rule_providers/project-' + safeId + '_' + suffix++ + ext;
+            }
+            usedRulePaths.delete(normalizedPath);
+            projectProvider.path = candidate;
+            usedRulePaths.add(normalizeRulePath(candidate));
+            projectRulePathOwners.delete(normalizedPath);
+            projectRulePathOwners.set(normalizeRulePath(candidate), projectId);
+          }
+        } else {
+          const extMatch = retainedProvider.path.match(/(\.[A-Za-z0-9]+)$/);
+          const ext = extMatch ? extMatch[1] : '.yaml';
+          let candidate = './rule_providers/' + retainedName + ext;
+          let suffix = 1;
+          while (usedRulePaths.has(normalizeRulePath(candidate))) {
+            candidate = './rule_providers/' + retainedName + '_' + suffix++ + ext;
+          }
+          retainedProvider.path = candidate;
         }
-        retainedProvider.path = candidate;
       }
       usedRulePaths.add(normalizeRulePath(retainedProvider.path));
     }
@@ -172,7 +200,8 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
     return retainedName;
   };
 
-  const preserveRuleSetList = raw => raw.split(',').map(name => preserveDnsRule(name.trim())).join(',');
+  const preserveDnsRule = name => preserveRuleProvider(name, '订阅 DNS');
+  const preserveRuleSetList = (raw, label = '订阅 DNS') => raw.split(',').map(name => preserveRuleProvider(name.trim(), label)).join(',');
 
   // 重写 DNS 服务器 URI 末尾 `#代理策略&参数` 中的代理名称，保留 URL 编码格式与其余查询参数
   const preserveDnsServer = server => {
@@ -280,6 +309,61 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
     return preserveDialer(config.ntp);
   })();
 
+  const defaultSniffer = () => ({
+    enable: true,
+    'force-dns-mapping': true,
+    'parse-pure-ip': true,
+    sniff: {
+      HTTP: { ports: [80, '8080-8880'], 'override-destination': true },
+      TLS: { ports: [443, 8443] },
+      QUIC: { ports: [443, 8443] }
+    }
+  });
+
+  const preserveRuleSetReferences = (value, label) => {
+    if (value == null) return value;
+    const convert = item => {
+      if (typeof item !== 'string') throw new Error(label + ' 格式无效，已停止生成配置。');
+      const match = /^rule-set:(.*)$/i.exec(item.trim());
+      if (!match) return item;
+      const names = match[1].split(',').map(name => name.trim());
+      if (names.some(name => !name)) throw new Error(label + ' 包含空的规则集引用，已停止生成配置。');
+      return 'rule-set:' + names.map(name => preserveRuleProvider(name, label)).join(',');
+    };
+    if (Array.isArray(value)) return value.map(convert);
+    if (typeof value === 'string') return convert(value);
+    throw new Error(label + ' 格式无效，已停止生成配置。');
+  };
+
+  const sniffer = config.sniffer == null ? defaultSniffer() : (() => {
+    if (typeof config.sniffer !== 'object' || Array.isArray(config.sniffer)) {
+      throw new Error('订阅 sniffer 格式无效，已停止生成配置。');
+    }
+    const retained = { ...config.sniffer };
+    for (const key of ['force-domain', 'skip-domain', 'skip-src-address', 'skip-dst-address']) {
+      if (retained[key] !== undefined) retained[key] = preserveRuleSetReferences(retained[key], '订阅 sniffer.' + key);
+    }
+    if (retained.enable === false) {
+      writeLog('warn', '订阅显式关闭 sniffer；TUN/QUIC 域名分流可能退回 IP 规则或默认出口。');
+    }
+    return retained;
+  })();
+
+  const tun = config.tun == null ? undefined : (() => {
+    if (typeof config.tun !== 'object' || Array.isArray(config.tun)) {
+      throw new Error('订阅 tun 格式无效，已停止生成配置。');
+    }
+    const retained = { ...config.tun };
+    for (const key of ['route-address-set', 'route-exclude-address-set']) {
+      if (retained[key] === undefined) continue;
+      if (!Array.isArray(retained[key]) || retained[key].some(name => typeof name !== 'string' || !name.trim())) {
+        throw new Error('订阅 tun.' + key + ' 格式无效，已停止生成配置。');
+      }
+      retained[key] = retained[key].map(name => preserveRuleProvider(name.trim(), '订阅 tun.' + key));
+    }
+    return retained;
+  })();
+
   // listeners 与 tunnels 均可能固定出口策略（proxy），需像 dialer-proxy 一样保留其依赖；
   // 若 listener 使用了指向 sub-rules 的 `rule` 字段，因脚本会全量重建规则且移除 sub-rules，故直接拒绝以防语义失效
   const listeners = config.listeners == null ? undefined : (() => {
@@ -306,7 +390,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
     });
   })();
 
-  return { retainedGroups, proxies, proxyProviders, dns, ntp, listeners, tunnels };
+  return { retainedGroups, proxies, proxyProviders, dns, ntp, sniffer, tun, listeners, tunnels };
 }
 
 /**
@@ -317,7 +401,7 @@ function preserveSubscriptionDependencies(config, allProxies, providerNameSet, p
  * @returns {object} 重建后的配置对象
  */
 function main(config) {
-  const scriptVersion = 'v2.8.4';
+  const scriptVersion = 'v2.8.5';
   writeLog('log', `开始生成 Clash Verge Rev 配置 (${scriptVersion})`);
 
   // ==================== 1. 订阅基础校验与节点收集 ====================
@@ -447,58 +531,58 @@ function main(config) {
   writeLog('log', '保留订阅 DNS 与 hosts，不改写节点入口解析链路');
 
   // >>> BEGIN GENERATED RULE PROVIDER BASE (generated from rules/routing-pipeline.json) >>>
-  const metaRules = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta';
+  const metaRules = 'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/e3cc6f2a78092bb9cd4edbdd86555443951fd714';
   // <<< END GENERATED RULE PROVIDER BASE <<<
-  // 生成 MetaCubeX/meta-rules-dat 域名二进制规则集（.mrs，每日更新，通过默认代理拉取）
+  // 生成 MetaCubeX/meta-rules-dat 域名二进制规则集（.mrs，固定提交，通过手动节点池拉取）
   const geositeProvider = (name) => ({
     type: 'http', behavior: 'domain', format: 'mrs',
     url: `${metaRules}/geo/geosite/${name}.mrs`,
-    path: `./rule_providers/geosite-${name}.mrs`, interval: 86400, proxy: '🚀 默认代理'
+    path: `./rule_providers/geosite-${name}.mrs`, interval: 86400, proxy: '👆 手动选择'
   });
-  // 生成 MetaCubeX/meta-rules-dat IP-CIDR 二进制规则集（.mrs，每日更新，通过默认代理拉取）
+  // 生成 MetaCubeX/meta-rules-dat IP-CIDR 二进制规则集（.mrs，固定提交，通过手动节点池拉取）
   const geoipProvider = (name) => ({
     type: 'http', behavior: 'ipcidr', format: 'mrs',
     url: `${metaRules}/geo/geoip/${name}.mrs`,
-    path: `./rule_providers/geoip-${name}.mrs`, interval: 86400, proxy: '🚀 默认代理'
+    path: `./rule_providers/geoip-${name}.mrs`, interval: 86400, proxy: '👆 手动选择'
   });
 
   const ruleProviders = {
     // >>> BEGIN GENERATED RULE PROVIDERS (generated from rules/routing-pipeline.json) >>>
     // 局域网域名与保留地址（MetaCubeX geosite/private + geoip/private）
-    Lan: geositeProvider('private'),
-    Lan_IP: geoipProvider('private'),
-    GitHub: geositeProvider('github'),
-    Telegram: geositeProvider('telegram'),
-    Telegram_IP: geoipProvider('telegram'),
-    Twitter: geositeProvider('twitter'),
-    Twitter_IP: geoipProvider('twitter'),
-    Instagram: geositeProvider('instagram'),
-    TikTok: geositeProvider('tiktok'),
-    YouTube: geositeProvider('youtube'),
+    'Lan': geositeProvider('private'),
+    'Lan_IP': geoipProvider('private'),
+    'GitHub': geositeProvider('github'),
+    'Telegram': geositeProvider('telegram'),
+    'Telegram_IP': geoipProvider('telegram'),
+    'Twitter': geositeProvider('twitter'),
+    'Twitter_IP': geoipProvider('twitter'),
+    'Instagram': geositeProvider('instagram'),
+    'TikTok': geositeProvider('tiktok'),
+    'YouTube': geositeProvider('youtube'),
     // Netflix 域名与 IP 段分离加载（.mrs 二进制，无 AWS/OneTrust 误伤）
-    Netflix: geositeProvider('netflix'),
-    Netflix_IP: geoipProvider('netflix'),
+    'Netflix': geositeProvider('netflix'),
+    'Netflix_IP': geoipProvider('netflix'),
     // Disney+ 域名规则集（MetaCubeX geosite/disney）
-    Disney: geositeProvider('disney'),
+    'Disney': geositeProvider('disney'),
     // Prime Video 域名规则集（MetaCubeX geosite/primevideo）
-    PrimeVideo: geositeProvider('primevideo'),
+    'PrimeVideo': geositeProvider('primevideo'),
     // HBO / Max 域名规则集（MetaCubeX geosite/hbo）
-    HBO: geositeProvider('hbo'),
+    'HBO': geositeProvider('hbo'),
     // Apple TV+ 域名规则集（MetaCubeX geosite/apple-tvplus）
-    AppleTV: geositeProvider('apple-tvplus'),
-    Google: geositeProvider('google'),
-    Google_IP: geoipProvider('google'),
+    'AppleTV': geositeProvider('apple-tvplus'),
+    'Google': geositeProvider('google'),
+    'Google_IP': geoipProvider('google'),
     // 本仓库自维护的 NSFW 文本格式规则列表
-    Adult: {
+    'Adult': {
       type: 'http', behavior: 'classical', format: 'text',
       url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Adult.list',
-      path: './rule_providers/Adult.list', interval: 86400, proxy: '🚀 默认代理'
+      path: './rule_providers/Adult.list', interval: 86400, proxy: '👆 手动选择'
     },
-    Apple: geositeProvider('apple'),
-    Microsoft: geositeProvider('microsoft'),
+    'Apple': geositeProvider('apple'),
+    'Microsoft': geositeProvider('microsoft'),
     // 中国大陆域名与 IP 段（MetaCubeX geosite/cn + geoip/cn）
-    China: geositeProvider('cn'),
-    China_IP: geoipProvider('cn')
+    'China': geositeProvider('cn'),
+    'China_IP': geoipProvider('cn')
     // <<< END GENERATED RULE PROVIDERS <<<
   };
 
@@ -511,6 +595,8 @@ function main(config) {
   if (preserved.proxyProviders) config['proxy-providers'] = preserved.proxyProviders;
   if (preserved.dns !== undefined) config.dns = preserved.dns;
   if (preserved.ntp !== undefined) config.ntp = preserved.ntp;
+  if (preserved.sniffer !== undefined) config.sniffer = preserved.sniffer;
+  if (preserved.tun !== undefined) config.tun = preserved.tun;
   if (preserved.listeners) config.listeners = preserved.listeners;
   if (preserved.tunnels) config.tunnels = preserved.tunnels;
   // sub-rules 仅能由原订阅的 rules 触发；规则被全量替换后已无入口，予以清理
@@ -520,7 +606,7 @@ function main(config) {
 
   // ==================== 6. 分流规则（与 Shadowrocket 保持严格一致） ====================
   // ipcidr 与 classical 规则集统一附带 no-resolve，避免在纯域名规则匹配前触发额外 DNS 解析；
-  // domain 类 .mrs 规则集仅匹配域名本身不触发解析；末尾 GEOIP,CN,DIRECT 不加 no-resolve，以实现境内 IP 直连兜底。
+  // domain 类 .mrs 规则集仅匹配域名本身不触发解析；中国大陆由域名集与 IP CIDR 集共同覆盖，不依赖运行时 GEOIP。
   config.rules = [
     // >>> BEGIN ROUTING PRE-AI (generated from rules/routing-pipeline.json) >>>
     // 局域网及高优先级直连
@@ -796,7 +882,6 @@ function main(config) {
     // 中国大陆规则集、境内 IP 直连及最终兜底策略
     'RULE-SET,China,DIRECT',
     'RULE-SET,China_IP,DIRECT,no-resolve',
-    'GEOIP,CN,DIRECT',
     'MATCH,🐟 漏网之鱼'
     // <<< END ROUTING POST-AI <<<
   ];

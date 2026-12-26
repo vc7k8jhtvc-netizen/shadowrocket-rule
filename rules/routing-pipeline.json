@@ -1,6 +1,6 @@
 {
   "$comment": "非 AI 分流管线与上游规则集单一数据源；修改后运行 `node scripts/sync-routing-pipeline.js`（新增/变更规则集时需同步运行 `node scripts/sync-shadowrocket-rules.js`）",
-  "metaRulesBase": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta",
+  "metaRulesBase": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/e3cc6f2a78092bb9cd4edbdd86555443951fd714",
   "selfRawBase": "https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main",
   "shadowrocketRulesDir": "rules/shadowrocket",
   "providers": [
@@ -202,8 +202,7 @@
           "clashComment": "中国大陆规则集、境内 IP 直连及最终兜底策略",
           "entries": [
             { "kind": "domain-set", "provider": "China", "policy": "DIRECT" },
-            { "kind": "rule-set", "provider": "China_IP", "policy": "DIRECT", "noResolve": true },
-            { "kind": "inline", "rule": "GEOIP,CN,DIRECT" }
+            { "kind": "rule-set", "provider": "China_IP", "policy": "DIRECT", "noResolve": true }
           ]
         }
       ]

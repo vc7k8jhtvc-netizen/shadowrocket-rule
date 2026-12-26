@@ -1,18 +1,19 @@
 # Generated from MetaCubeX/meta-rules-dat (geo/geosite/twitter.list)
 # Format: Shadowrocket DOMAIN-SET (do not edit manually; run `npm run sync:rules`)
-.twitter.jp
-.twitter.biz
+.ads-twitter.com
+.cms-twdigitalassets.com
+.periscope.tv
 .pscp.tv
 .t.co
 .tellapart.com
 .tweetdeck.com
 .twimg.com
-.twittercommunity.com
-.x.com
-.twitter.com
-.periscope.tv
-.cms-twdigitalassets.com
 .twitpic.com
+.twitter.biz
+.twitter.com
+.twitter.jp
+.twitter.map.fastly.net
+.twittercommunity.com
 .twitterflightschool.com
 .twitterinc.com
 .twitteroauth.com
@@ -22,5 +23,4 @@
 .twttr.net
 .twvid.com
 .vine.co
-.twitter.map.fastly.net
-.ads-twitter.com
+.x.com

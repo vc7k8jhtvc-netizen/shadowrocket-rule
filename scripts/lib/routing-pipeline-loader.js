@@ -5,11 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const { HOST_PATTERN, isValidWildcardHost } = require('./domain-format-validator');
 const { loadProxyGroups } = require('./proxy-groups-loader');
+const { cidrFamily, isValidCidr } = require('./network-validator');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..', '..');
 const SOURCE_NAME_PATTERN = /^[a-z0-9][a-z0-9@!_-]*$/i;
 const SHADOWROCKET_DIR_PATTERN = /^[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*$/i;
 const SELF_TEXT_FILE_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/i;
+const PROVIDER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const META_RULES_BASE_PATTERN = /^https:\/\/raw\.githubusercontent\.com\/MetaCubeX\/meta-rules-dat\/[0-9a-f]{40}$/i;
 
 function assert(ok, message) {
   if (!ok) throw new Error(message);
@@ -50,8 +53,11 @@ function validateInlineRule(rule, allowedPolicies, seenInlineRules) {
     policy = parts[2];
     canonical = `${type},${parts[1].toUpperCase()}`;
   } else if (type === 'IP-CIDR' || type === 'IP-CIDR6') {
-    assert((parts.length === 3 || (parts.length === 4 && parts[3] === 'no-resolve')) && parts[1].includes('/'),
+    assert((parts.length === 3 || (parts.length === 4 && parts[3] === 'no-resolve')) && isValidCidr(parts[1]),
       'invalid inline CIDR rule in rules/routing-pipeline.json: ' + rule);
+    if (type === 'IP-CIDR6') {
+      assert(cidrFamily(parts[1]) === 6, 'IP-CIDR6 must use an IPv6 CIDR in rules/routing-pipeline.json: ' + rule);
+    }
     policy = parts[2];
     canonical = `${type},${parts[1].toLowerCase()}`;
   } else if (type === 'MATCH') {
@@ -150,8 +156,8 @@ function loadRoutingPipeline(options = {}) {
   }
 
   assert(data && typeof data === 'object', 'rules/routing-pipeline.json must be an object');
-  assert(typeof data.metaRulesBase === 'string' && data.metaRulesBase.startsWith('https://') && !data.metaRulesBase.endsWith('/'),
-    'rules/routing-pipeline.json missing valid metaRulesBase');
+  assert(typeof data.metaRulesBase === 'string' && META_RULES_BASE_PATTERN.test(data.metaRulesBase),
+    'rules/routing-pipeline.json metaRulesBase must pin a MetaCubeX/meta-rules-dat commit SHA');
   assert(typeof data.selfRawBase === 'string' && data.selfRawBase.startsWith('https://') && !data.selfRawBase.endsWith('/'),
     'rules/routing-pipeline.json missing valid selfRawBase');
   assert(
@@ -178,7 +184,7 @@ function loadRoutingPipeline(options = {}) {
   const usedProviders = new Set();
   const seenInlineRules = new Set();
   const resolvedProviders = data.providers.map(provider => {
-    assert(provider && typeof provider.id === 'string' && provider.id.trim(), 'provider missing id');
+    assert(provider && typeof provider.id === 'string' && PROVIDER_ID_PATTERN.test(provider.id), 'provider has invalid id');
     assert(!providerMap.has(provider.id), 'duplicate provider id in rules/routing-pipeline.json: ' + provider.id);
     if (provider.comment !== undefined) assertSingleLineText(provider.comment, 'provider[' + provider.id + '].comment');
     const urls = resolveProviderUrls(provider, data.metaRulesBase, data.selfRawBase, data.shadowrocketRulesDir);
@@ -327,14 +333,14 @@ function renderClashRuleProviders(pipeline) {
     const comma = index === pipeline.providers.length - 1 ? '' : ',';
     if (provider.comment) lines.push(`    // ${provider.comment}`);
     if (provider.kind === 'metacubex-geosite') {
-      lines.push(`    ${provider.id}: geositeProvider(${jsSingleQuote(provider.source)})${comma}`);
+      lines.push(`    ${jsSingleQuote(provider.id)}: geositeProvider(${jsSingleQuote(provider.source)})${comma}`);
     } else if (provider.kind === 'metacubex-geoip') {
-      lines.push(`    ${provider.id}: geoipProvider(${jsSingleQuote(provider.source)})${comma}`);
+      lines.push(`    ${jsSingleQuote(provider.id)}: geoipProvider(${jsSingleQuote(provider.source)})${comma}`);
     } else if (provider.kind === 'self-text') {
-      lines.push(`    ${provider.id}: {`);
+      lines.push(`    ${jsSingleQuote(provider.id)}: {`);
       lines.push(`      type: 'http', behavior: 'classical', format: 'text',`);
       lines.push(`      url: ${jsSingleQuote(provider.clashUrl)},`);
-      lines.push(`      path: ${jsSingleQuote(provider.clashPath)}, interval: 86400, proxy: '🚀 默认代理'`);
+      lines.push(`      path: ${jsSingleQuote(provider.clashPath)}, interval: 86400, proxy: '👆 手动选择'`);
       lines.push(`    }${comma}`);
     }
   });

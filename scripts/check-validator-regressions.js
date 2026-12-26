@@ -12,6 +12,7 @@ const { spawn, execFileSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 const normalize = text => text.replace(/\r\n/g, '\n');
+const CA_FIELD_NAME = 'ca-' + 'passphrase';
 
 function createSemaphore(limit) {
   let active = 0;
@@ -137,6 +138,7 @@ async function runSuite(eol, semaphore) {
   const routingPipeline = textOf('rules/routing-pipeline.json');
   const adult = textOf('Adult.list');
   const readme = textOf('README.md');
+  const development = textOf('DEVELOPMENT.md');
   const projectConfig = textOf('config.json');
   const changelog = textOf('CHANGELOG.md');
   const clash = textOf('Clash_Verge_Rev_Script.js');
@@ -144,7 +146,7 @@ async function runSuite(eol, semaphore) {
 
   async function check(ws, script, args, expected, diagnostic) {
     const result = await spawnAsync(semaphore, process.execPath, [path.join(ws.temp, 'scripts', script), ...args], { timeout: 10000 });
-    assert(result.status === expected, `${label}: ${script}: unexpected validation result\n${result.stdout}${result.stderr}`);
+    assert(result.status === expected, `${label}: ${script}: expected exit ${expected}, got ${result.status}${diagnostic ? ' (' + diagnostic + ')' : ''}\n${result.stdout}${result.stderr}`);
     if (diagnostic) assert((result.stdout + result.stderr).includes(diagnostic), `${label}: ${script}: expected rejection "${diagnostic}" missing; got: ${result.stdout}${result.stderr}`);
   }
 
@@ -170,6 +172,7 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-youtube-module.js', [], 0),
         check(ws, 'check-external-dependencies.test.js', [], 0),
         check(ws, 'sync-shadowrocket-rules.test.js', [], 0),
+        check(ws, 'update-meta-rules-pin.test.js', [], 0),
         check(ws, 'check-version.js', [], 0),
         ...jsFiles.map(async file => {
           const result = await spawnAsync(semaphore, process.execPath, ['--check', ws.at(file)], { timeout: 10000 });
@@ -195,6 +198,7 @@ async function runSuite(eol, semaphore) {
         'validateCheckPlan(root)',
         'resolveExecutable(mihomoBin)',
         'MIHOMO_CONFIG_OUTPUT: configPath',
+        'generated-mihomo-offline.json',
         'Mihomo runtime verification',
         'WESTDATA_CONFIG'
       ]) assert(runner.includes(marker), `${label}: run-checks.js lost M4 guard: ${marker}`);
@@ -209,6 +213,7 @@ async function runSuite(eol, semaphore) {
         'scripts/test-unit.js',
         'scripts/check-routing-hardening.js',
         'scripts/check-external-dependencies.test.js',
+        'scripts/update-meta-rules-pin.test.js',
         'scripts/check-upstream-updates.test.js',
         'scripts/check-mihomo-runtime.js'
       ]) assert(plan.includes(marker), `${label}: check-plan.js lost required task: ${marker}`);
@@ -234,20 +239,33 @@ async function runSuite(eol, semaphore) {
       ws.write('Shadowrocket_Routing.conf', routing);
       ws.write('Clash_Verge_Rev_Script.js', clash);
 
+      // sync-all must roll back earlier writes when a later sync task fails.
+      const packageBefore = ws.read('package.json');
+      ws.write('config.json', mutatePattern(label, 'config.json', projectConfig, /"scriptVersion": "v\d+\.\d+\.\d+"/, '"scriptVersion": "v9.9.9"'));
+      ws.write('rules/proxy-groups.json', mutate(label, 'rules/proxy-groups.json', proxyGroups,
+        '"proxies": ["🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]',
+        '"proxies": ["🤖 AI", "🇭🇰 香港", "🏝️ 台湾", "🇸🇬 新加坡", "🇯🇵 日本", "🇺🇸 美国", "👆 手动选择"]'));
+      await check(ws, 'sync-all.js', [], 1, 'proxy group cycle detected');
+      assert(ws.read('package.json') === packageBefore, `${label}: sync-all did not roll back package.json`);
+      assert(ws.read('README.md') === readme, `${label}: sync-all did not roll back README.md`);
+      assert(ws.read('Shadowrocket_Routing.conf') === routing, `${label}: sync-all did not roll back Shadowrocket_Routing.conf`);
+      assert(ws.read('Clash_Verge_Rev_Script.js') === clash, `${label}: sync-all did not roll back Clash_Verge_Rev_Script.js`);
+      ws.write('config.json', projectConfig);
+      ws.write('rules/proxy-groups.json', proxyGroups);
+
       // Routing pipeline SSOT must detect drift (including metaRulesBase), invalid entries, and recover.
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, 'greasyfork.org', 'greasyfork-alt.org'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'routing pipeline out of sync');
       await check(ws, 'sync-routing-pipeline.js', [], 0);
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 0);
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
-        'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta',
+        'https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/e3cc6f2a78092bb9cd4edbdd86555443951fd714',
         'https://mirror.example.invalid/meta-rules-dat'));
-      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'Clash_Verge_Rev_Script.js rule-provider base');
-      await check(ws, 'sync-routing-pipeline.js', [], 0);
-      assert(ws.read('Clash_Verge_Rev_Script.js').includes("const metaRules = 'https://mirror.example.invalid/meta-rules-dat';"),
-        `${label}: metaRulesBase sync did not update Clash_Verge_Rev_Script.js`);
+      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'metaRulesBase must pin');
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, 'greasyfork.org', 'https://greasyfork.org'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'invalid inline domain rule');
+      ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, '"rule": "DOMAIN-SUFFIX,deepseek.com,DIRECT"', '"rule": "IP-CIDR,not-a-cidr/999,DIRECT"'));
+      await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'invalid inline CIDR rule');
       ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline,
         '{ "kind": "domain-set", "provider": "Apple", "policy": "🍎 Apple" }',
         '{ "kind": "rule-set", "provider": "Apple", "policy": "🍎 Apple" }'));
@@ -260,6 +278,9 @@ async function runSuite(eol, semaphore) {
         '{ "kind": "rule-set", "provider": "Adult", "policy": "🔞 NSFW", "noResolve": true }',
         '{ "kind": "inline", "rule": "DOMAIN-SUFFIX,adult-placeholder.example,🔞 NSFW" }'));
       await check(ws, 'sync-routing-pipeline.js', ['--check'], 1, 'unused provider');
+      ws.write('rules/routing-pipeline.json', mutate(label, 'rules/routing-pipeline.json', routingPipeline, '"rule": "DOMAIN-SUFFIX,deepseek.com,DIRECT"', '"rule": "DOMAIN-SUFFIX,openai.com,DIRECT"'));
+      await check(ws, 'sync-routing-pipeline.js', [], 0);
+      await check(ws, 'check-routing-hardening.js', [], 1, 'effective route for DOMAIN-SUFFIX,openai.com,🤖 AI');
       ws.write('rules/routing-pipeline.json', routingPipeline);
       ws.write('Shadowrocket_Routing.conf', routing);
       ws.write('Clash_Verge_Rev_Script.js', clash);
@@ -507,7 +528,7 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-siri-llm-module.js', [], 1, 'unexpected upstream script');
       ws.write('Siri.LLM.shadowrocket.sgmodule', mutate(label, 'Siri.LLM.shadowrocket.sgmodule', siriModule, 'SiriLLM.web = type=http-request', 'SiriLLM.web = type=http-response'));
       await check(ws, 'check-siri-llm-module.js', [], 1, 'unexpected hook type: SiriLLM.web');
-      ws.write('Siri.LLM.shadowrocket.sgmodule', siriModule + '\n[MITM]\nca-passphrase = test-only\n');
+      ws.write('Siri.LLM.shadowrocket.sgmodule', siriModule + '\n[MITM]\n' + CA_FIELD_NAME + ' = test-only\n');
       await check(ws, 'check-siri-llm-module.js', [], 1, 'must not contain CA material');
       ws.write('Siri.LLM.shadowrocket.sgmodule', siriModule);
 
@@ -526,13 +547,13 @@ async function runSuite(eol, semaphore) {
   async function runClashMutations() {
     const ws = createWorkspace(fixtures, contentsByFile, eol);
     try {
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: geositeProvider('cn'),", "    OpenAI_Voice: { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list', path: './rule_providers/OpenAI_Voice.list', interval: 86400, proxy: '🚀 默认代理' },\n    China: geositeProvider('cn'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'China': geositeProvider('cn'),", "    OpenAI_Voice: { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/OpenAI_Voice.list', path: './rule_providers/OpenAI_Voice.list', interval: 86400, proxy: '🚀 默认代理' },\n    'China': geositeProvider('cn'),"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'removed OpenAI_Voice provider must be absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'DOMAIN-SUFFIX,grok.me,🤖 AI',\n", ''));
       await check(ws, 'sync-ai-rules.js', ['--check'], 1, 'Clash_Verge_Rev_Script.js');
       await check(ws, 'sync-ai-rules.js', [], 0);
       await check(ws, 'sync-ai-rules.js', ['--check'], 0);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, '    Adult: {', "    Custom: { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Custom.list', path: './rule_providers/Custom.list', interval: 86400, proxy: '🚀 默认代理' },\n    Adult: {"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'Adult': {", "    'Custom': { type: 'http', behavior: 'classical', format: 'text', url: 'https://raw.githubusercontent.com/vc7k8jhtvc-netizen/shadowrocket-rule/main/Custom.list', path: './rule_providers/Custom.list', interval: 86400, proxy: '🚀 默认代理' },\n    'Adult': {"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'removed Custom provider must be absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'DOMAIN,generativelanguage.googleapis.com,🤖 AI',", "'DOMAIN,generativelanguage.googleapis.com,DIRECT',"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'missing Gemini/Google AI rule');
@@ -550,7 +571,7 @@ async function runSuite(eol, semaphore) {
       await check(ws, 'check-dual-client.js', [], 1, 'AI manual rules drift between clients');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, '    allNodesGroup,\n', "    { name: '📺 Apple TV', type: 'select', proxies: ['🚀 默认代理'] },\n    allNodesGroup,\n"));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Clash removed Apple TV group must stay absent');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "AppleTV: geositeProvider('apple-tvplus'),", "AppleTV: geositeProvider('appletv'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'AppleTV': geositeProvider('apple-tvplus'),", "'AppleTV': geositeProvider('appletv'),"));
       await Promise.all([
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'AppleTV provider source'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash AppleTV provider source drift')
@@ -581,18 +602,18 @@ async function runSuite(eol, semaphore) {
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Clash geoip/classical RULE-SET must use no-resolve'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash non-AI rule sequence drift')
       ]);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'GEOIP,CN,DIRECT',", "    'GEOIP,CN,DIRECT,no-resolve',"));
-      await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Clash GEOIP rule must not use no-resolve');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    China: geositeProvider('cn'),", "    Advertising: geositeProvider('category-ads-all'),\n    China: geositeProvider('cn'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'RULE-SET,China_IP,DIRECT,no-resolve',\n", ''));
+      await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'GitHub/YouTube/Streaming/Google/Adult/China order');
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'China': geositeProvider('cn'),", "    Advertising: geositeProvider('category-ads-all'),\n    'China': geositeProvider('cn'),"));
       await check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'legacy Advertising providers must be absent');
       ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "    'DOMAIN-SUFFIX,anthropic.com,🤖 AI',", ''));
       await check(ws, 'check-routing-hardening.js', [], 1, 'Claude rules');
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "Netflix: geositeProvider('netflix'),", "Netflix: geoipProvider('netflix'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'Netflix': geositeProvider('netflix'),", "'Netflix': geoipProvider('netflix'),"));
       await Promise.all([
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Netflix provider behavior'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash Netflix provider behavior drift')
       ]);
-      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "Disney: geositeProvider('disney'),", "Disney: geoipProvider('disney'),"));
+      ws.write('Clash_Verge_Rev_Script.js', mutate(label, 'Clash_Verge_Rev_Script.js', clash, "'Disney': geositeProvider('disney'),", "'Disney': geoipProvider('disney'),"));
       await Promise.all([
         check(ws, 'check-clash-script.js', [ws.at('Clash_Verge_Rev_Script.js')], 1, 'Disney provider behavior'),
         check(ws, 'check-dual-client.js', [], 1, 'Clash Disney provider behavior drift')
@@ -635,6 +656,12 @@ async function runSuite(eol, semaphore) {
       ws.write('README.md', mutatePattern(label, 'README.md', readme, /Shadowrocket 客户端：上游最新版为 `\d+\.\d+\.\d+`/, 'Shadowrocket 客户端：上游最新版为 `0.0.1`'));
       await check(ws, 'check-version.js', [], 1, 'Shadowrocket baseline mismatch');
       ws.write('README.md', readme);
+      ws.write('README.md', readme.replace(/Mihomo `v\d+\.\d+\.\d+`/, 'Mihomo `v0.0.1`'));
+      await check(ws, 'check-version.js', [], 1, 'Mihomo baseline mismatch');
+      ws.write('README.md', readme);
+      ws.write('DEVELOPMENT.md', development.replace('Node.js >= ', 'Node.js >= 19.0.0 # '));
+      await check(ws, 'check-version.js', [], 1, 'Node.js baseline mismatch');
+      ws.write('DEVELOPMENT.md', development);
 
       ws.write('CHANGELOG.md', mutatePattern(label, 'CHANGELOG.md', changelog, /内部版本(?:升至|为) `v\d+\.\d+\.\d+`/, '内部版本为 `v9.9.9`'));
       await check(ws, 'check-version.js', [], 1, 'version mismatch');
@@ -646,7 +673,7 @@ async function runSuite(eol, semaphore) {
 
       execFileSync('git', ['init', '-q', ws.temp], { stdio: ['ignore', 'pipe', 'pipe'] });
       const candidate = path.join(ws.temp, 'candidate.sgmodule');
-      fs.writeFileSync(candidate, '[MITM]\nca-passphrase = test-only\n');
+      fs.writeFileSync(candidate, '[MITM]\n' + CA_FIELD_NAME + ' = test-only\n');
       execFileSync('git', ['-C', ws.temp, 'add', 'candidate.sgmodule', 'scripts/check-sensitive-data.js'], { stdio: ['ignore', 'pipe', 'pipe'] });
       await check(ws, 'check-sensitive-data.js', [], 1, 'MITM CA material');
 
@@ -688,6 +715,31 @@ async function runSuite(eol, semaphore) {
       fs.writeFileSync(untrackedLeak, syntheticToken + '\n');
       await check(ws, 'check-sensitive-data.js', [], 1, 'GitHub token');
       fs.rmSync(untrackedLeak);
+      const p12Leak = path.join(ws.temp, 'cert.p12');
+      fs.writeFileSync(p12Leak, Buffer.from([0x30, 0x82, 0x01, 0x00]));
+      await check(ws, 'check-sensitive-data.js', [], 1, 'binary key/CA container');
+      fs.rmSync(p12Leak);
+      const largeLeak = path.join(ws.temp, 'large-leak.txt');
+      fs.writeFileSync(largeLeak, syntheticToken + '\n' + 'x'.repeat(4 * 1024 * 1024));
+      await check(ws, 'check-sensitive-data.js', [], 1, 'GitHub token');
+      fs.rmSync(largeLeak);
+      fs.writeFileSync(candidate, Buffer.from(assignment + synthetic + '\n', 'utf16le'));
+      await check(ws, 'check-sensitive-data.js', [], 1, 'credential assignment');
+      const tokenKey = 'to' + 'ken';
+      fs.writeFileSync(candidate, '{"'+tokenKey+'":"' + synthetic + '"}\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'credential assignment');
+      const caP12Field = 'ca-' + 'p12';
+      fs.writeFileSync(candidate, caP12Field + ': ' + synthetic + '\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'MITM CA material');
+      fs.writeFileSync(candidate, 'hy' + '2://synthetic@198.51.100.1:443\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'proxy URI');
+      fs.writeFileSync(candidate, '-----BEGIN ' + 'ENCRYPTED PRIVATE KEY-----\nAAAA\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'private key');
+      const scannerText = ws.read('scripts/check-sensitive-data.js');
+      ws.write('scripts/check-sensitive-data.js', scannerText + '\n// ' + syntheticToken + '\n');
+      await check(ws, 'check-sensitive-data.js', [], 1, 'GitHub token');
+      ws.write('scripts/check-sensitive-data.js', scannerText);
+      fs.writeFileSync(candidate, assignment + 'test-only\n' + assignment + 'placeholder\n' + assignment + 'YOUR_PASSWORD\n');
       await check(ws, 'check-sensitive-data.js', [], 0);
     } finally {
       fs.rmSync(ws.temp, { recursive: true, force: true });

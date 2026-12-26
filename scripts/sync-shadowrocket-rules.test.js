@@ -8,6 +8,7 @@ const path = require('path');
 const { loadRoutingPipeline } = require('./lib/routing-pipeline-loader');
 const {
   DEFAULT_ROOT,
+  MANIFEST_RELATIVE_PATH,
   convertGeoipList,
   convertGeositeList,
   isValidCidr,
@@ -72,6 +73,13 @@ function testConverters() {
   assert.strictEqual(isValidCidr('2001:db8::/129'), false);
   assert.strictEqual(isValidCidr('10.0.0.0/08'), false);
   assert.strictEqual(isValidCidr('example.com'), false);
+
+  assert.throws(() => convertGeositeList('+.com\n', { source: 'cn', upstreamListUrl: 'fixture' }), /unsafe single-label/);
+  assert.throws(() => convertGeositeList('+.ms\n', { source: 'cn', upstreamListUrl: 'fixture' }), /unsafe single-label/);
+  assert.throws(() => convertGeositeList('+.internal\n', { source: 'google', upstreamListUrl: 'fixture' }), /unsafe single-label/);
+  assert.match(convertGeositeList('+.cn\n', { source: 'cn', upstreamListUrl: 'fixture' }), /^\.cn$/m);
+  assert.match(convertGeositeList('+.google\n', { source: 'google', upstreamListUrl: 'fixture' }), /^\.google$/m);
+  assert.match(convertGeositeList('+.internal\n', { source: 'private', upstreamListUrl: 'fixture' }), /^\.internal$/m);
 
   const ipOut = convertGeoipList(
     '# header\n10.0.0.0/8\n2001:db8::/32\n10.0.0.0/8\n',
@@ -148,6 +156,9 @@ async function testSyncAndValidation() {
     });
 
     assert.strictEqual(validateLocalShadowrocketRules({ root: temp, pipeline }), providers.length);
+    const manifest = JSON.parse(fs.readFileSync(path.join(temp, MANIFEST_RELATIVE_PATH), 'utf8'));
+    assert.strictEqual(manifest.metaRulesBase, pipeline.metaRulesBase);
+    assert.strictEqual(Object.keys(manifest.files).length, providers.length);
 
     // CRLF checkouts must still pass offline validation and checkOnly comparison.
     const sampleGeoipPath = path.join(rulesDir, 'geoip-netflix.list');
@@ -183,6 +194,14 @@ async function testSyncAndValidation() {
     // Drift detection in --check mode.
     const geositeNetflixPath = path.join(rulesDir, 'geosite-netflix.list');
     const originalNetflix = fs.readFileSync(geositeNetflixPath, 'utf8');
+    fs.writeFileSync(geositeNetflixPath, originalNetflix + '.manual-edit.example\n', 'utf8');
+    assert.throws(() => validateLocalShadowrocketRules({ root: temp, pipeline }), /checksum mismatch/);
+    fs.writeFileSync(geositeNetflixPath, originalNetflix, 'utf8');
+    const manifestPath = path.join(temp, MANIFEST_RELATIVE_PATH);
+    const originalManifest = fs.readFileSync(manifestPath, 'utf8');
+    fs.unlinkSync(manifestPath);
+    assert.throws(() => validateLocalShadowrocketRules({ root: temp, pipeline }), /missing generated Shadowrocket rules manifest/);
+    fs.writeFileSync(manifestPath, originalManifest, 'utf8');
     fs.writeFileSync(geositeNetflixPath, originalNetflix + '.extra.example\n', 'utf8');
     await expectReject('drift check', () => syncShadowrocketRules({
       root: temp,
@@ -213,6 +232,8 @@ async function testSyncAndValidation() {
     validateShadowrocketDomainSetText('.example.com\nfoo.example\n', 'inline-domain');
     validateShadowrocketGeoipText('IP-CIDR,198.51.100.0/24,no-resolve\nIP-CIDR,2001:db8::/32,no-resolve\n', 'inline-geoip');
     assert.throws(() => validateShadowrocketDomainSetText('+.example.com\n', 'bad-domain'), /DOMAIN-SET/);
+    assert.throws(() => validateShadowrocketDomainSetText('.cn\n', 'bad-single-label'), /unsafe single-label/);
+    validateShadowrocketDomainSetText('.cn\n', 'good-single-label', { source: 'cn' });
     assert.throws(() => validateShadowrocketGeoipText('IP-CIDR,10.0.0.0/8\n', 'bad-geoip'), /no-resolve/);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

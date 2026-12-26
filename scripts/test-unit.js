@@ -12,7 +12,7 @@ const { replaceBlock } = require('./lib/block-sync');
 const { matchDomainRule, matchFirstRule, parseAiRule, sampleHostForRule } = require('./lib/domain-format-validator');
 const { loadAiRules } = require('./lib/ai-rules-loader');
 const { loadProxyGroups } = require('./lib/proxy-groups-loader');
-const { getClashNonAiRules, getShadowrocketNonAiRules, jsSingleQuote, loadRoutingPipeline, renderClashProviderBase } = require('./lib/routing-pipeline-loader');
+const { getClashNonAiRules, getShadowrocketNonAiRules, jsSingleQuote, loadRoutingPipeline, renderClashProviderBase, renderClashRuleProviders } = require('./lib/routing-pipeline-loader');
 
 const root = path.resolve(__dirname, '..');
 const logger = new Logger('[unit-tests]');
@@ -70,7 +70,7 @@ test('domain-format-validator validates syntax and matches rules accurately', ()
   assert.strictEqual(matchDomainRule('DOMAIN,generativelanguage.googleapis.com,🤖 AI', 'generativelanguage.googleapis.com'), '🤖 AI');
   assert.strictEqual(matchDomainRule('DOMAIN,generativelanguage.googleapis.com,🤖 AI', 'sub.generativelanguage.googleapis.com'), null);
   assert.strictEqual(matchDomainRule('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI', 'us-central1-aiplatform.googleapis.com'), '🤖 AI');
-  assert.strictEqual(matchDomainRule('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI', 'a.b-aiplatform.googleapis.com'), null);
+  assert.strictEqual(matchDomainRule('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI', 'a.b-aiplatform.googleapis.com'), '🤖 AI');
   assert.strictEqual(matchFirstRule(['DOMAIN-SUFFIX,canva.cn,DIRECT', 'DOMAIN-SUFFIX,canva.com,🤖 AI'], 'www.canva.cn'), 'DIRECT');
   assert.strictEqual(sampleHostForRule('DOMAIN-WILDCARD,*-aiplatform.googleapis.com,🤖 AI'), 'wildcard-aiplatform.googleapis.com');
 });
@@ -107,8 +107,10 @@ test('routing-pipeline-loader renders consistent non-AI rules for both clients',
   assert.strictEqual(pipeline.providerMap.get('AppleTV').source, 'apple-tvplus');
   const shadowRules = getShadowrocketNonAiRules(pipeline);
   const clashRules = getClashNonAiRules(pipeline);
-  assert.ok(shadowRules.includes('GEOIP,CN,DIRECT'));
-  assert.ok(clashRules.includes('GEOIP,CN,DIRECT'));
+  assert.ok(shadowRules.some(rule => rule.includes('/geoip-cn.list,DIRECT')));
+  assert.ok(clashRules.includes('RULE-SET,China_IP,DIRECT,no-resolve'));
+  assert.ok(!shadowRules.some(rule => rule.startsWith('GEOIP,')));
+  assert.ok(!clashRules.some(rule => rule.startsWith('GEOIP,')));
   assert.strictEqual(clashRules[clashRules.length - 1], 'MATCH,🐟 漏网之鱼');
   assert.strictEqual(shadowRules[shadowRules.length - 1], 'IP-CIDR,::/0,🐟 漏网之鱼,no-resolve');
 });
@@ -177,6 +179,25 @@ test('routing-pipeline-loader enforces entry kinds, inline syntax, unused provid
     const badDomain = JSON.parse(JSON.stringify(base));
     badDomain.preAi[1].entries[0].rule = 'DOMAIN-SUFFIX,not valid host,DIRECT';
     assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-domain.json', badDomain) }), /invalid inline domain rule/);
+
+    const badCidr = JSON.parse(JSON.stringify(base));
+    badCidr.preAi[1].entries[0].rule = 'IP-CIDR,not-a-cidr/999,DIRECT';
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-cidr.json', badCidr) }), /invalid inline CIDR rule/);
+    const wrongFamily = JSON.parse(JSON.stringify(base));
+    wrongFamily.preAi[1].entries[0].rule = 'IP-CIDR6,10.0.0.0/8,DIRECT';
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('wrong-cidr-family.json', wrongFamily) }), /IP-CIDR6 must use an IPv6 CIDR/);
+    const badProviderId = JSON.parse(JSON.stringify(base));
+    badProviderId.providers[0].id = 'bad id';
+    assert.throws(() => loadRoutingPipeline({ root, sourcePath: writePipeline('bad-provider-id.json', badProviderId) }), /provider has invalid id/);
+    const hyphenId = JSON.parse(JSON.stringify(base));
+    hyphenId.providers.find(provider => provider.id === 'GitHub').id = 'GitHub-Test';
+    for (const stage of [...hyphenId.preAi, ...hyphenId.postAi]) {
+      for (const entry of stage.entries || stage.groups.flatMap(group => group.entries)) {
+        if (entry.provider === 'GitHub') entry.provider = 'GitHub-Test';
+      }
+    }
+    const hyphenPipeline = loadRoutingPipeline({ root, sourcePath: writePipeline('hyphen-provider-id.json', hyphenId) });
+    assert(renderClashRuleProviders(hyphenPipeline).includes("'GitHub-Test': geositeProvider('github')"), 'provider IDs must be emitted as quoted JS object keys');
 
     const mismatchKind = JSON.parse(JSON.stringify(base));
     const domainSetEntry = mismatchKind.postAi

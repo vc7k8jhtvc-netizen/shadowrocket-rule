@@ -85,6 +85,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+      - name: Setup cached Mihomo
+        id: mihomo
+        uses: ./.github/actions/setup-mihomo
       - name: Validate local YouTube module contract
         run: node scripts/check-youtube-module.js
       - name: Validate local Siri LLM module contract
@@ -92,4 +95,5 @@ jobs:
       - name: Smoke-test live Maasea, SirilLM, MetaCubeX and self-hosted dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          MIHOMO_BIN: ${{ steps.mihomo.outputs.bin }}
         run: node scripts/check-external-dependencies.js

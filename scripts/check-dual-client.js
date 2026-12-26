@@ -81,9 +81,10 @@ for (const name of nodeGroups) {
 const shadowRules = activeLines(extractSection(shadowrocket, 'Rule'));
 assert(!shadowRules.some(r => /Advertising|广告拦截/.test(r)) && !clash.rules.some(r => /Advertising|广告拦截/.test(r)),
   'Advertising must be absent in both routing rule lists');
-assert(shadowRules.includes('GEOIP,CN,DIRECT'), 'Shadowrocket GEOIP direct rule missing');
-assert(clash.rules.includes('GEOIP,CN,DIRECT'), 'Clash GEOIP direct rule missing');
-assert(!clash.rules.includes('GEOIP,CN,DIRECT,no-resolve'), 'Clash GEOIP must not use no-resolve for parity');
+assert(shadowRules.some(rule => rule.includes('/geoip-cn.list,DIRECT')), 'Shadowrocket China IP rule missing');
+assert(clash.rules.includes('RULE-SET,China_IP,DIRECT,no-resolve'), 'Clash China IP rule missing');
+assert(!shadowRules.some(rule => rule.startsWith('GEOIP,')), 'Shadowrocket must not rely on runtime GEOIP');
+assert(!clash.rules.some(rule => rule.startsWith('GEOIP,')), 'Clash must not rely on runtime GEOIP');
 
 const rulePolicy = rule => {
   const parts = rule.split(',');

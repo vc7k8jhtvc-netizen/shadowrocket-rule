@@ -37,6 +37,9 @@ try {
   const readmeVersion = extractExactly(readmeText, /内部版本为\s+`(v\d+\.\d+\.\d+)`/g, 'README');
   const readmeShadowrocketMin = extractFirst(readmeText, /Shadowrocket 客户端：上游最新版为\s+`(\d+\.\d+\.\d+)`/g, 'README Shadowrocket baseline');
   const readmeClashMin = extractFirst(readmeText, /Clash Verge Rev\s+`(v\d+\.\d+\.\d+)`\s+正式版/g, 'README Clash baseline');
+  const readmeMihomo = extractFirst(readmeText, /Mihomo\s+`(v\d+\.\d+\.\d+)`/g, 'README Mihomo baseline');
+  const developmentText = read('DEVELOPMENT.md');
+  const developmentNodeMin = extractFirst(developmentText, /Node\.js\s+>=\s*(\d+\.\d+\.\d+)/g, 'DEVELOPMENT Node.js baseline');
 
   const changelogSections = read('CHANGELOG.md').split(/^## /m).slice(1);
   if (!changelogSections.length) fail('CHANGELOG has no dated section');
@@ -59,6 +62,12 @@ try {
   }
   if (readmeClashMin !== 'v' + config.clashVergeRevMinVersion) {
     fail('Clash Verge Rev baseline mismatch: README=' + readmeClashMin + ', config.json=v' + config.clashVergeRevMinVersion);
+  }
+  if (readmeMihomo !== config.mihomoVersion) {
+    fail('Mihomo baseline mismatch: README=' + readmeMihomo + ', config.json=' + config.mihomoVersion);
+  }
+  if (developmentNodeMin !== config.nodeMinVersion) {
+    fail('Node.js baseline mismatch: DEVELOPMENT=' + developmentNodeMin + ', config.json=' + config.nodeMinVersion);
   }
 
   if (!config.mihomoDownloadUrl.includes('/' + config.mihomoVersion + '/') ||

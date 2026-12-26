@@ -207,7 +207,7 @@ function runChecked(file, args, env, label) {
 
 function runMihomo(mihomoBin, preGeneratedConfigPath) {
   const executable = resolveExecutable(mihomoBin);
-  const tempDir = preGeneratedConfigPath ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'shadowrocket-check-'));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shadowrocket-check-'));
   const configPath = preGeneratedConfigPath || path.join(tempDir, 'generated-mihomo.json');
   try {
     if (!fs.existsSync(configPath)) {
@@ -216,10 +216,17 @@ function runMihomo(mihomoBin, preGeneratedConfigPath) {
         MIHOMO_CONFIG_OUTPUT: configPath
       }, 'Mihomo config generation');
     }
-    runChecked(executable, ['-t', '-f', configPath], process.env, 'Mihomo config verification');
+    // 静态配置验证使用隔离 Home，并移除需要外部 MMDB 的 GEOIP 规则；端到端方向由 runtime 用例覆盖。
+    const offlineConfigPath = path.join(tempDir, 'generated-mihomo-offline.json');
+    const offlineConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    if (Array.isArray(offlineConfig.rules)) {
+      offlineConfig.rules = offlineConfig.rules.filter(rule => typeof rule !== 'string' || !rule.startsWith('GEOIP,'));
+    }
+    fs.writeFileSync(offlineConfigPath, JSON.stringify(offlineConfig, null, 2), 'utf8');
+    runChecked(executable, ['-t', '-d', tempDir, '-f', offlineConfigPath], process.env, 'Mihomo offline config verification');
     runChecked(process.execPath, [path.join(root, TASKS.mihomoRuntime.command.args[0]), executable], process.env, 'Mihomo runtime verification');
   } finally {
-    if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+    fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }
 

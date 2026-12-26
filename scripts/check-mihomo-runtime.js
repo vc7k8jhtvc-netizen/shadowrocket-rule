@@ -98,6 +98,18 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         { name: 'DnsExit', type: 'select', proxies: ['DIRECT'] }
       ],
       'proxy-providers': { Fixture: { type: 'inline', payload: [{ ...fixtureNode, name: 'Singapore | Provider', 'dialer-proxy': 'Transport' }], override: { 'dialer-proxy': 'Transport' } } },
+      sniffer: {
+        enable: true,
+        'force-domain': ['rule-set:SubscriptionDomain'],
+        'skip-domain': ['rule-set:SubscriptionDomain'],
+        'skip-src-address': ['rule-set:RouteCIDR'],
+        'skip-dst-address': ['rule-set:ExcludeCIDR']
+      },
+      tun: {
+        enable: false,
+        'route-address-set': ['RouteCIDR'],
+        'route-exclude-address-set': ['ExcludeCIDR']
+      },
       dns: {
         enable: true,
         nameserver: ['1.1.1.1', 'https://dns.google/dns-query#DnsExit&h3=true', 'https://dns.google/dns-query#RULES'],
@@ -114,7 +126,9 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       'sub-rules': { Orphan: ['MATCH,DnsExit'] },
       'rule-providers': {
         China: { type: 'inline', behavior: 'domain', payload: ['+.fixture.invalid'] },
-        SubscriptionDomain: { type: 'inline', behavior: 'domain', payload: ['+.subscription.invalid'] }
+        SubscriptionDomain: { type: 'inline', behavior: 'domain', payload: ['+.subscription.invalid'] },
+        RouteCIDR: { type: 'inline', behavior: 'ipcidr', payload: ['198.51.100.0/24'] },
+        ExcludeCIDR: { type: 'inline', behavior: 'ipcidr', payload: ['203.0.113.0/24'] }
       },
       rules: ['MATCH,REJECT']
     };
@@ -143,7 +157,6 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
             : (provider.behavior === 'ipcidr' ? ['198.51.100.0/24'] : ['DOMAIN-SUFFIX,audit.invalid'])
         };
       }
-      config.rules = config.rules.filter(rule => !rule.startsWith('GEOIP,'));
     };
     // Mount real repository text rule-sets directly via file providers inside Mihomo's home dir (SAFE_PATHS).
     offlineProviders(dependencyOutput);
@@ -177,13 +190,13 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
       const checked = spawnSync(binary, ['-t', '-d', dir, '-f', fixturePath], { encoding: 'utf8', timeout: 10000 });
       assert(checked.status === 0, 'Mihomo subscription dependency validation failed (' + label + '):\n' + checked.stdout + checked.stderr);
     }
-    logger.success('Mihomo loads preserved dialer/provider/ntp/tunnel groups, DNS RULES tag, rule-mode fake-ip-filter, DNS rule-set dependencies and local text rule files');
+    logger.success('Mihomo loads preserved dialer/provider/ntp/tunnel/sniffer/tun dependencies, DNS RULES tag, rule-mode fake-ip-filter, DNS rule-set dependencies and local text rule files');
     const apiPort = await freePort();
     const proxyPort = await freePort();
     const output = ctx.main({ 'proxy-providers': { Test: { type: 'inline', payload: [
       { name: 'unmatched-test-node', type: 'ss', server: '127.0.0.1', port: 1, cipher: 'aes-128-gcm', password: 'test-only' }
     ] } } });
-    // Keep every generated rule before GEOIP,CN and inject IP-CIDR into every ipcidr/classical provider
+    // Inject IP-CIDR into every ipcidr/classical provider before the terminal fallback.
     // so any missing no-resolve on LAN_IP/Telegram_IP/Twitter_IP/Netflix_IP/Google_IP/Adult/China_IP triggers DNS.
     for (const [name, provider] of Object.entries(output['rule-providers'])) {
       output['rule-providers'][name] = {
@@ -194,7 +207,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
           : (provider.behavior === 'ipcidr' ? ['10.0.0.0/8'] : ['IP-CIDR,10.0.0.0/8'])
       };
     }
-    output.rules = [...output.rules.filter(rule => !rule.startsWith('GEOIP,') && !rule.startsWith('MATCH,')), 'MATCH,REJECT'];
+    output.rules = [...output.rules.filter(rule => !rule.startsWith('MATCH,')), 'MATCH,REJECT'];
     output.dns = { enable: true, 'enhanced-mode': 'redir-host', nameserver: ['udp://127.0.0.1:' + dns.address().port] };
     output['external-controller'] = '127.0.0.1:' + apiPort;
     output['mixed-port'] = proxyPort;
@@ -217,21 +230,21 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
     for (const name of ['👆 手动选择', '🇭🇰 香港', '🏝️ 台湾', '🇸🇬 新加坡', '🇯🇵 日本', '🇺🇸 美国']) {
       assert(groups[name].now === 'REJECT' && JSON.stringify(groups[name].all) === '["REJECT"]', 'empty filtered group is not blocked: ' + name);
     }
-    // Domain-only HTTP proxy traffic must traverse all pre-GEOIP rules and reach REJECT without querying DNS.
+    // Domain-only HTTP proxy traffic must traverse all pre-terminal rules and reach REJECT without querying DNS.
     await new Promise((resolve, reject) => {
       const socket = net.connect(proxyPort, '127.0.0.1', () => socket.write('GET http://audit.example.invalid/ HTTP/1.1\r\nHost: audit.example.invalid\r\nConnection: close\r\n\r\n'));
       socket.setTimeout(2000, () => {
         socket.destroy();
         reject(new Error(queries > 0
-          ? 'LAN unexpectedly triggered DNS before domain routing (pre-GEOIP RULE-SET resolved DNS)'
+          ? 'LAN unexpectedly triggered DNS before domain routing (pre-terminal RULE-SET resolved DNS)'
           : 'domain request stalled before REJECT'));
       });
       socket.on('data', () => {});
       socket.on('error', reject);
       socket.on('close', resolve);
     });
-    assert(queries === 0, 'LAN unexpectedly triggered DNS before domain routing (pre-GEOIP RULE-SET resolved DNS)');
-    logger.success('Mihomo rejects empty provider groups and pre-GEOIP rules perform no early DNS lookup');
+    assert(queries === 0, 'LAN unexpectedly triggered DNS before domain routing (pre-terminal RULE-SET resolved DNS)');
+    logger.success('Mihomo rejects empty provider groups and pre-terminal rules perform no early DNS lookup');
 
     // End-to-end offline routing verification with real local text rule file (Adult) and DOMAIN-WILDCARD rules.
     const sgSink = await startTagSink('SG'); sinks.push(sgSink.server);
@@ -302,7 +315,6 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
         };
       }
     }
-    routeConfig.rules = routeConfig.rules.filter(rule => !rule.startsWith('GEOIP,'));
     routeConfig.profile = { 'store-selected': false, 'store-fake-ip': false };
     routeConfig['external-controller'] = '127.0.0.1:' + routeApiPort;
     routeConfig['mixed-port'] = routeProxyPort;
@@ -355,6 +367,7 @@ function sendProxyRequest(proxyPort, targetUrl, hostHeader) {
 
     const routeCases = [
       ['http://us-central1-aiplatform.googleapis.com/', 'us-central1-aiplatform.googleapis.com', 'SG', 'Vertex AI DOMAIN-WILDCARD'],
+      ['http://foo.bar-aiplatform.googleapis.com/', 'foo.bar-aiplatform.googleapis.com', 'SG', 'Vertex AI DOMAIN-WILDCARD crosses dots'],
       ['http://openai-api.arkoselabs.com/', 'openai-api.arkoselabs.com', 'SG', 'OpenAI dedicated Arkose host routes to AI'],
       ['http://api.githubcopilot.com/', 'api.githubcopilot.com', 'SG', 'GitHub Copilot routes to AI before GitHub'],
       ['http://raw.githubusercontent.com/', 'raw.githubusercontent.com', 'TW', 'Non-Copilot GitHub content routes to 开发工具'],

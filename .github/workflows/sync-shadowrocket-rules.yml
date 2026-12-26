@@ -16,20 +16,28 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - name: Sync Shadowrocket rules from MetaCubeX/meta-rules-dat
-        run: node scripts/sync-shadowrocket-rules.js
-      - name: Check for changed rule files
+      - name: Resolve latest pinned upstream commit and sync generated rules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/update-meta-rules-pin.js
+          node scripts/sync-routing-pipeline.js
+          node scripts/sync-shadowrocket-rules.js
+      - name: Check for generated changes
         id: changes
         run: |
-          if [ -n "$(git status --porcelain rules/shadowrocket)" ]; then
+          if [ -n "$(git status --porcelain rules/routing-pipeline.json Clash_Verge_Rev_Script.js rules/shadowrocket rules/shadowrocket-manifest.json)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -37,11 +45,24 @@ jobs:
       - name: Run full verification suite
         if: steps.changes.outputs.changed == 'true'
         run: node scripts/run-checks.js --parallel
-      - name: Commit and push updated Shadowrocket rules
+      - name: Open or update review pull request
         if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          branch='automation/sync-shadowrocket-rules'
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add rules/shadowrocket
-          git commit -m 'chore(rules): sync Shadowrocket rules from MetaCubeX/meta-rules-dat'
-          git push
+          git checkout -B "$branch"
+          git add rules/routing-pipeline.json Clash_Verge_Rev_Script.js rules/shadowrocket rules/shadowrocket-manifest.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m 'chore(rules): sync Shadowrocket rules from pinned MetaCubeX commit'
+          git push --force origin "$branch"
+          existing=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number')
+          if [ -z "$existing" ]; then
+            gh pr create --base main --head "$branch" \
+              --title 'chore(rules): sync Shadowrocket rules from pinned MetaCubeX commit' \
+              --body '由定时工作流生成：解析 MetaCubeX/meta-rules-dat 的固定提交，更新 routing-pipeline 锁定 SHA、Shadowrocket 列表及校验清单。请在合并前审查规则差异。'
+          fi

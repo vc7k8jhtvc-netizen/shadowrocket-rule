@@ -21,9 +21,9 @@
 
 | 变更位置 | 必须同步的生成与文档动作 |
 |---|---|
-| `rules/ai-rules.json` / `rules/proxy-groups.json` / `rules/routing-pipeline.json` | 运行对应 `npm run sync:*`（或 `npm run sync`）；增删 MetaCubeX 规则集时加跑 `npm run sync:rules`；按影响同步 `README.md`（规则集数、分组、直连例外、示例）与 `DEVELOPMENT.md`（SSOT 与红线） |
+| `rules/ai-rules.json` / `rules/proxy-groups.json` / `rules/routing-pipeline.json` | 运行对应 `npm run sync:*`（或 `npm run sync`）；更新 `MetaCubeX/meta-rules-dat` 固定提交时运行 `npm run meta:pin` 并重跑 `sync:routing`、`sync:rules`；按影响同步 `README.md`（规则集数、分组、直连例外、示例）与 `DEVELOPMENT.md`（SSOT 与红线） |
 | `Adult.list` | 无需生成同步；按影响同步 `README.md`（`🔞 NSFW` 与示例）及 `DEVELOPMENT.md` 红线 |
-| `rules/shadowrocket/*.list` | 由 `npm run sync:rules` 生成的 22 份列表；增删规则集时同步更新 `README.md` 数量与 `DEVELOPMENT.md` |
+| `rules/shadowrocket/*.list` / `rules/shadowrocket-manifest.json` | 由 `npm run sync:rules` 从固定上游提交生成的 22 份列表与哈希清单；拒绝未列入白名单的单标签后缀，增删规则集时同步更新 `README.md` 与 `DEVELOPMENT.md` |
 | `*.sgmodule` | 改动 MITM 范围、开关、hook 或上游策略时，同步 `README.md` 可选模块说明与 `DEVELOPMENT.md` 模块契约 |
 | `Shadowrocket_Routing.conf` / `Clash_Verge_Rev_Script.js`（非生成区块） | 改动运行契约、依赖保留、失败关闭或终结规则时，同步 `README.md` 快速配置与 `DEVELOPMENT.md` 红线 |
 | `config.json` | 运行 `npm run version:sync`；升 `scriptVersion` 时补齐 `CHANGELOG.md` 顶部版本段；改客户端或 Mihomo 基线时同步 `README.md`（Mihomo 需成套同步 checksum/URL）；改 `nodeMinVersion` 时同步 `package.json`、`DEVELOPMENT.md` 与 `.github/workflows/check-config.yml` |
@@ -36,7 +36,7 @@
 
 ## SSOT、规范与验收
 
-- **禁止手改生成文件/区块**：`Shadowrocket_Routing.conf` 与 `Clash_Verge_Rev_Script.js` 的生成区块由 `npm run sync` 维护，`rules/shadowrocket/*.list` 由 `npm run sync:rules` 维护。
+- **禁止手改生成文件/区块**：`Shadowrocket_Routing.conf` 与 `Clash_Verge_Rev_Script.js` 的生成区块由 `npm run sync` 维护，`rules/shadowrocket/*.list` 与 `rules/shadowrocket-manifest.json` 由 `npm run sync:rules` 维护；规则集固定上游提交，定时工作流只创建/更新待审 PR。
 - **换行符**：所有文本文件（含 Markdown）统一使用 LF（受 `.gitattributes` 约束）。
-- **安全红线**：严禁提交私人订阅（`WestData*.conf`）、真实凭据、Token、私钥或 MITM CA 材料（测试占位符仅限 `test-only` 等白名单）。
+- **安全红线**：严禁提交私人订阅（`WestData*.conf`）、真实凭据、Token、私钥或 MITM CA 材料（敏感扫描覆盖当前工作区与生成清单，测试占位符仅限 `test-only` 等白名单）。
 - **唯一验收标准**：以本地与 CI 自动化检查及测试通过为准，**禁止在文档或 PR 模板中新增实机核验清单或要求**。日常迭代跑 `npm run check:quick`，完成前跑 `npm run check:parallel`（CI 同款，已覆盖 `npm test`）。

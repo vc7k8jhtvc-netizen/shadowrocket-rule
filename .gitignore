@@ -22,3 +22,12 @@ Thumbs.db
 node_modules/
 coverage/
 *.log
+
+# Key / certificate / profile containers
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+*.pem
+*.mobileconfig

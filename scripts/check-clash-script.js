@@ -60,6 +60,8 @@ assert(direct.dns && direct.dns.marker === 'subscription-dns', 'must preserve su
 assert(direct.hosts && direct.hosts['subscription.example'] === '192.0.2.1', 'must preserve subscription hosts');
 assert(direct.ipv6 === true, 'must not override subscription IPv6');
 assert(!Object.prototype.hasOwnProperty.call(direct, 'mode'), 'must not force application-managed mode');
+assert(direct.sniffer && direct.sniffer.enable === true, 'default sniffer must be enabled for TUN/QUIC domain routing');
+assert(direct.sniffer.sniff && direct.sniffer.sniff.QUIC && direct.sniffer.sniff.QUIC.ports.includes(443), 'default QUIC sniffing must cover port 443');
 assert(direct.profile && direct.profile['store-selected'], 'must persist selection');
 assert(!direct['rule-providers'].Advertising && !direct['rule-providers'].Advertising_Domain, 'legacy Advertising providers must be absent');
 assert(!direct.rules.some(rule => /Advertising|广告拦截/.test(rule)), 'legacy Advertising rules must be absent');
@@ -74,6 +76,7 @@ assert(!('Apple_Domain' in direct['rule-providers']), 'legacy Apple_Domain provi
 assert(!('China_Domain' in direct['rule-providers']), 'legacy China_Domain provider must be absent');
 for (const [providerName, provider] of Object.entries(direct['rule-providers'])) {
   assert(typeof provider.url === 'string' && !provider.url.includes('blackmatrix7/ios_rule_script'), 'deprecated blackmatrix7 URL in provider: ' + providerName);
+  assert(provider.proxy === '👆 手动选择', 'rule-provider must download through 手动选择 before region defaults: ' + providerName);
 }
 
 assert(direct['rule-providers'].Lan.behavior === 'domain' && direct['rule-providers'].Lan.format === 'mrs', 'Lan geosite provider');
@@ -242,8 +245,8 @@ assert(direct['rule-providers'].China.url.endsWith('/geo/geosite/cn.mrs'), 'Chin
 assert(direct['rule-providers'].China.path === './rule_providers/geosite-cn.mrs', 'China domain rule-provider path');
 assert(direct['rule-providers'].China_IP.url.endsWith('/geo/geoip/cn.mrs'), 'China IP rule-provider source');
 assert(direct['rule-providers'].China_IP.path === './rule_providers/geoip-cn.mrs', 'China IP rule-provider path');
-assert(!direct.rules.includes('GEOIP,CN,DIRECT,no-resolve'), 'Clash GEOIP rule must not use no-resolve');
-assert(direct.rules.includes('GEOIP,CN,DIRECT'), 'GEOIP CN direct rule');
+assert(!direct.rules.some(rule => rule.startsWith('GEOIP,')), 'Clash must not rely on runtime GEOIP fallback');
+assert(direct.rules.includes('RULE-SET,China_IP,DIRECT,no-resolve'), 'China IP CIDR rule missing');
 
 const provider = context.main({ 'proxy-providers': { WestData: { type: 'http', url: 'https://example.invalid/sub' } } });
 assert(group(provider, '👆 手动选择').use.includes('WestData'), 'provider support');
@@ -292,6 +295,18 @@ const dependencyInput = {
     { name: 'Unused', type: 'select', proxies: ['REJECT'] }
   ],
   'proxy-providers': { WestData: { type: 'inline', payload: [{ ...directInput.proxies[1], 'dialer-proxy': 'Transport' }], proxy: 'Transport', override: { 'dialer-proxy': 'Transport' } } },
+  sniffer: {
+    enable: true,
+    'force-domain': ['rule-set:SubscriptionDomain'],
+    'skip-domain': ['rule-set:SubscriptionDomain,CaseClash'],
+    'skip-src-address': ['rule-set:RouteCIDR'],
+    'skip-dst-address': ['198.51.100.0/24', 'rule-set:ExcludeCIDR']
+  },
+  tun: {
+    enable: false,
+    'route-address-set': ['RouteCIDR'],
+    'route-exclude-address-set': ['ExcludeCIDR']
+  },
   dns: {
     enable: true,
     nameserver: ['1.1.1.1', 'https://dns.google/dns-query#DnsExit&h3=true', 'https://1.1.1.1/dns-query#h3=true'],
@@ -311,6 +326,8 @@ const dependencyInput = {
     MixedDomain: { type: 'inline', behavior: 'domain', payload: ['+.mixed.invalid'] },
     WinBackslash: { type: 'inline', behavior: 'domain', payload: ['+.win.invalid'], path: '.\\rule_providers\\geosite-cn.mrs' },
     CaseClash: { type: 'inline', behavior: 'domain', payload: ['+.case.invalid'], path: './rule_providers/GEOSITE-CN.MRS' },
+    RouteCIDR: { type: 'inline', behavior: 'ipcidr', payload: ['198.51.100.0/24'] },
+    ExcludeCIDR: { type: 'inline', behavior: 'ipcidr', payload: ['203.0.113.0/24'] },
     Unused: { type: 'inline', behavior: 'domain', payload: ['+.unused.invalid'] }
   }
 };
@@ -358,6 +375,32 @@ assert(dependencies['rule-providers'][caseRetainedName].path !== './rule_provide
 assert(!dependencies['rule-providers'].Unused, 'unreferenced subscription rule-providers must be discarded');
 assert(group(dependencies, '🚀 默认代理').proxies[0] === '🇭🇰 香港', 'dependency preservation must keep routing default');
 assert(dependencies['rule-providers'].China.url.endsWith('/geo/geosite/cn.mrs'), 'dependency preservation must keep routing provider');
+assert(dependencies.sniffer && dependencies.sniffer.enable === true, 'sniffer structure must be preserved');
+assert(dependencies.sniffer['force-domain'][0] === 'rule-set:' + dnsSets[1], 'sniffer force-domain rule-set dependency must be preserved');
+assert(dependencies.sniffer['skip-domain'][0] === 'rule-set:' + dnsSets[1] + ',' + caseRetainedName, 'multi-provider sniffer skip-domain references must be preserved');
+const routeRetainedName = dependencies.sniffer['skip-src-address'][0].slice('rule-set:'.length);
+const excludeRetainedName = dependencies.sniffer['skip-dst-address'][1].slice('rule-set:'.length);
+assert(dependencies['rule-providers'][routeRetainedName].behavior === 'ipcidr', 'sniffer skip-src-address provider must be retained');
+assert(dependencies['rule-providers'][excludeRetainedName].behavior === 'ipcidr', 'sniffer skip-dst-address provider must be retained');
+assert(dependencies.sniffer['skip-dst-address'][0] === '198.51.100.0/24', 'sniffer literal CIDR must be preserved');
+assert(dependencies.tun && dependencies.tun.enable === false, 'tun structure must be preserved');
+assert(JSON.stringify(dependencies.tun['route-address-set']) === JSON.stringify([routeRetainedName]), 'tun route-address-set provider must be retained and rewritten');
+assert(JSON.stringify(dependencies.tun['route-exclude-address-set']) === JSON.stringify([excludeRetainedName]), 'tun route-exclude-address-set provider must be retained and rewritten');
+assert(!dependencies['rule-providers'].RouteCIDR && !dependencies['rule-providers'].ExcludeCIDR, 'tun/sniffer providers must use isolated names');
+
+const fileDependencyInput = {
+  proxies: [directInput.proxies[0]],
+  dns: { enable: true, 'fake-ip-filter': ['rule-set:FileCN'] },
+  'rule-providers': {
+    FileCN: { type: 'file', behavior: 'domain', format: 'mrs', path: './rule_providers/geosite-cn.mrs' }
+  }
+};
+const fileDependencies = context.main(JSON.parse(JSON.stringify(fileDependencyInput)));
+const fileRetainedName = fileDependencies.dns['fake-ip-filter'][0].slice('rule-set:'.length);
+assert(fileDependencies['rule-providers'][fileRetainedName].path === './rule_providers/geosite-cn.mrs',
+  'type:file rule-provider path must never be rewritten');
+assert(fileDependencies['rule-providers'].China.path !== './rule_providers/geosite-cn.mrs',
+  'colliding project HTTP cache path must be rehomed away from type:file source');
 
 // M3: fake-ip-filter-mode: rule (RULE-SET,<name>,fake-ip|real-ip) and ntp.dialer-proxy retention.
 const ruleModeInput = {
@@ -384,6 +427,8 @@ assert(ruleMode.dns['fake-ip-filter'][1] === 'DOMAIN-SUFFIX,example.invalid,fake
 assert(ruleMode.ntp && ruleMode.ntp['dialer-proxy'].startsWith('__subscription_group_') && group(ruleMode, ruleMode.ntp['dialer-proxy']), 'ntp.dialer-proxy must map to retained group');
 const ntpNull = context.main({ proxies: [directInput.proxies[0]], ntp: null });
 assert(ntpNull.ntp === null, 'null ntp YAML key must be accepted');
+const disabledSniffer = context.main({ proxies: [directInput.proxies[0]], sniffer: { enable: false } });
+assert(disabledSniffer.sniffer.enable === false, 'explicitly disabled subscription sniffer must be preserved');
 
 for (const invalid of [
   { ...dependencyInput, 'proxy-groups': [{ name: '🚀 默认代理', type: 'select', proxies: ['🚀 默认代理'] }] },
@@ -398,7 +443,12 @@ for (const invalid of [
   { proxies: [directInput.proxies[0]], tunnels: 'invalid' },
   { proxies: [directInput.proxies[0]], ntp: [] },
   { proxies: [directInput.proxies[0]], ntp: { enable: true, 'dialer-proxy': 'MissingPolicy' } },
-  { proxies: [directInput.proxies[0]], dns: { enable: true, 'fake-ip-filter-mode': 'rule', 'fake-ip-filter': ['RULE-SET,MissingRuleSet,real-ip'] } }
+  { proxies: [directInput.proxies[0]], dns: { enable: true, 'fake-ip-filter-mode': 'rule', 'fake-ip-filter': ['RULE-SET,MissingRuleSet,real-ip'] } },
+  { ...dependencyInput, sniffer: [] },
+  { ...dependencyInput, sniffer: { 'force-domain': ['rule-set:MissingRuleSet'] } },
+  { ...dependencyInput, tun: [] },
+  { ...dependencyInput, tun: { 'route-address-set': ['MissingRuleSet'] } },
+  { ...dependencyInput, tun: { 'route-exclude-address-set': 'invalid' } }
 ]) {
   const input = JSON.parse(JSON.stringify(invalid)), before = JSON.stringify(input);
   let failed = false;

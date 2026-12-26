@@ -3,6 +3,8 @@
 
 const { assertSectionLayout, getSection } = require('./ai-rules-loader');
 const { matchFirstRule, sampleHostForRule } = require('./domain-format-validator');
+const { createDomainRouter } = require('./domain-route-simulator');
+const { loadRoutingPipeline } = require('./routing-pipeline-loader');
 const {
   CANVA_SUFFIX_PATTERN,
   GEMINI_NEGATIVE_HOSTS,
@@ -30,9 +32,16 @@ function checkAiRouting(context, aiRules) {
   const clients = [['Clash', clash.rules], ['Shadowrocket', context.routingRules]];
   const allAiSourceRules = aiRules.sections.flatMap(section => section.rules);
   const route = context.routeManualRule;
+  const pipeline = loadRoutingPipeline({ root: context.root });
+  const routers = [
+    ['Clash', createDomainRouter({ rules: clash.rules, pipeline, root: context.root })],
+    ['Shadowrocket', createDomainRouter({ rules: context.routingRules, pipeline, root: context.root })]
+  ];
 
   assertSectionLayout(aiRules, EXPECTED_SECTION_IDS);
   assert(context.routing.includes('include = WestData.conf'), 'WestData include must be preserved');
+
+
 
   // Shared SaaS/CDN dependencies must never be globally captured by AI.
   for (const [name, rules] of [['ai-rules.json', allAiSourceRules], ['Clash', clash.rules], ['Shadowrocket', context.routingRules]]) {
@@ -285,6 +294,7 @@ function checkAiRouting(context, aiRules) {
     'DOMAIN-SUFFIX,perplexity.ai,🤖 AI',
     'DOMAIN-SUFFIX,openrouter.ai,🤖 AI',
     'DOMAIN-SUFFIX,poe.com,🤖 AI',
+    'DOMAIN-SUFFIX,opencode.ai,🤖 AI',
     'DOMAIN-SUFFIX,manus.im,🤖 AI'
   ]) {
     assert(otherAiRules.includes(anchor), 'other-ai rule missing: ' + anchor);
@@ -304,13 +314,24 @@ function checkAiRouting(context, aiRules) {
     assert(github > last && apple > last, name + ' other-ai rules must precede GitHub and Apple');
     assert(JSON.stringify(rules.slice(first, last + 1)) === JSON.stringify(otherAiRules),
       name + ' other-ai rules must remain contiguous and complete');
-    assertRoutedToAi(rules, ['api2.cursor.sh', 'www.perplexity.ai', 'openrouter.ai', 'poe.com', 'manus.im'],
+    assertRoutedToAi(rules, ['api2.cursor.sh', 'www.perplexity.ai', 'openrouter.ai', 'poe.com', 'opencode.ai', 'manus.im'],
       matchFirstRule, name, 'other-ai host not routed through AI');
   }
 
   const manualAi = rules => rules.filter(rule => rule.startsWith('DOMAIN') && rule.endsWith(',🤖 AI'));
   assert(JSON.stringify(manualAi(context.routingRules)) === JSON.stringify(manualAi(clash.rules)),
     'Manual AI routing parity between clients');
+
+  // Every AI-section rule must be the effective first match in both clients, including pre-AI and provider overlays.
+  for (const parsed of aiRules.parsedRules) {
+    const host = sampleHostForRule(parsed.raw);
+    if (!host) continue;
+    for (const [name, router] of routers) {
+      const actual = router.route(host);
+      assert(actual === parsed.policy,
+        name + ' effective route for ' + parsed.raw + ' on ' + host + ' is ' + actual + ', expected ' + parsed.policy);
+    }
+  }
 
   return { clash, allAiSourceRules };
 }

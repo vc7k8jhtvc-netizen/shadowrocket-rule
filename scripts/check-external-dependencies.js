@@ -3,8 +3,10 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const { spawnSync } = require('child_process');
 const Logger = require('./lib/logger');
 const { loadClashScript, testNode } = require('./lib/clash-sandbox');
 const { activeLines, extractSection } = require('./lib/conf-parser');
@@ -120,12 +122,32 @@ function generatedClashDependencies(root, pipeline = loadRoutingPipeline({ root 
   return unique(specs);
 }
 
-function validateDependency(kind, url, content) {
+function validateMrsWithMihomo(buffer, url, behavior, options = {}) {
+  if (typeof options.mrsValidator === 'function') return options.mrsValidator(buffer, url, behavior);
+  const mihomoBin = options.mihomoBin || process.env.MIHOMO_BIN || '';
+  assert(mihomoBin, 'MIHOMO_BIN is required to validate .mrs payload: ' + url);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mrs-validate-'));
+  const suffix = crypto.randomBytes(6).toString('hex');
+  const input = path.join(tempDir, 'input-' + suffix + '.mrs');
+  const output = path.join(tempDir, 'output-' + suffix + '.txt');
+  try {
+    fs.writeFileSync(input, buffer);
+    const result = spawnSync(mihomoBin, ['convert-ruleset', behavior, 'mrs', input, output], { encoding: 'utf8', timeout: 15000 });
+    if (result.error) throw new Error('Mihomo .mrs validation failed to start: ' + result.error.message);
+    if (result.status !== 0) throw new Error('Mihomo rejected .mrs payload: ' + String(result.stderr || result.stdout || ('exit ' + result.status)).trim());
+    assert(fs.existsSync(output) && fs.statSync(output).isFile() && fs.statSync(output).size > 0, 'Mihomo .mrs conversion returned empty output: ' + url);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function validateDependency(kind, url, content, options = {}) {
   if (kind === 'clash:domain:mrs' || kind === 'clash:ipcidr:mrs') {
     const buffer = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
     assertNotHtmlErrorResponse(buffer.subarray(0, Math.min(buffer.length, 512)), url);
     assert(buffer.length >= MIN_MRS_BYTES, 'upstream dependency is unexpectedly small: ' + url + ' (' + buffer.length + ' bytes)');
     assert(buffer.subarray(0, 4).equals(ZSTD_MAGIC), 'Clash .mrs provider is not a valid zstd-compressed MRS payload: ' + url);
+    validateMrsWithMihomo(buffer, url, kind === 'clash:domain:mrs' ? 'domain' : 'ipcidr', options);
     return;
   }
 
@@ -149,7 +171,8 @@ function validateDependency(kind, url, content) {
   }
 
   if (kind === 'shadowrocket-domain-set') {
-    validateShadowrocketDomainSetText(text, url);
+    const sourceMatch = /\/geosite-([^/]+)\.list(?:[?#]|$)/.exec(url);
+    validateShadowrocketDomainSetText(text, url, { source: sourceMatch ? sourceMatch[1] : '' });
     return;
   }
 
@@ -290,6 +313,23 @@ async function checkMonitoredRepositories(options = {}) {
   );
 }
 
+function summaryCell(value, limit = 500) {
+  let text = Array.from(String(value == null ? '' : value), ch => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127 ? ' ' : ch;
+  }).join('').trim().split(' ').filter(Boolean).join(' ');
+  if (text.length > limit) text = text.slice(0, Math.max(0, limit - 1)) + '…';
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .split('|').join('&#124;')
+    .split('@').join('&#64;')
+    .split(String.fromCharCode(96)).join('&#96;');
+}
+
 function writeStepSummary(summaryFile, records, repoRecords = []) {
   if (!summaryFile) return;
   const lines = [
@@ -299,9 +339,10 @@ function writeStepSummary(summaryFile, records, repoRecords = []) {
     '|---|---|---:|---|---|'
   ];
   for (const record of records) {
-    const shortHash = record.sha256 ? '`' + record.sha256.slice(0, 12) + '`' : '-';
-    const status = record.ok ? 'OK' : 'FAIL: ' + String(record.error || '').replace(/\|/g, '\\|');
-    lines.push(`| \`${record.kind}\` | ${record.url} | ${record.bytes ?? '-'} | ${shortHash} | ${status} |`);
+    const shortHash = record.sha256 ? record.sha256.slice(0, 12) : '-';
+    const status = record.ok ? 'OK' : '<code>' + summaryCell('FAIL: ' + String(record.error || ''), 500) + '</code>';
+    const kind = '<code>' + summaryCell(record.kind, 80) + '</code>';
+    lines.push('| ' + kind + ' | ' + summaryCell(record.url, 1000) + ' | ' + (record.bytes == null ? '-' : summaryCell(record.bytes, 40)) + ' | ' + shortHash + ' | ' + status + ' |');
   }
   lines.push('');
   if (repoRecords.length > 0) {
@@ -314,15 +355,14 @@ function writeStepSummary(summaryFile, records, repoRecords = []) {
     for (const repo of repoRecords) {
       const archived = repo.archived === null ? '-' : String(repo.archived);
       const disabled = repo.disabled === null ? '-' : String(repo.disabled);
-      const pushedAt = repo.pushedAt || '-';
-      const status = repo.ok ? 'OK' : 'FAIL: ' + String(repo.error || '').replace(/\|/g, '\\|');
-      lines.push(`| ${repo.repo} | ${archived} | ${disabled} | ${pushedAt} | ${status} |`);
+      const pushedAt = summaryCell(repo.pushedAt || '-', 80);
+      const status = repo.ok ? 'OK' : '<code>' + summaryCell('FAIL: ' + String(repo.error || ''), 500) + '</code>';
+      lines.push('| ' + summaryCell(repo.repo, 200) + ' | ' + archived + ' | ' + disabled + ' | ' + pushedAt + ' | ' + status + ' |');
     }
     lines.push('');
   }
-  fs.appendFileSync(summaryFile, lines.join('\n'), 'utf8');
+  fs.appendFileSync(summaryFile, lines.join(String.fromCharCode(10)), 'utf8');
 }
-
 async function checkExternalDependencies(options = {}) {
   const root = options.root || DEFAULT_ROOT;
   const youtubeModulePath = path.resolve(options.modulePath || path.join(root, 'YouTube.Enhance.Shadowrocket.sgmodule'));
@@ -333,6 +373,8 @@ async function checkExternalDependencies(options = {}) {
   const retryDelayMs = options.retryDelayMs;
   const summaryFile = options.summaryFile !== undefined ? options.summaryFile : process.env.GITHUB_STEP_SUMMARY;
   const githubToken = options.githubToken !== undefined ? options.githubToken : (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '');
+  const mihomoBin = options.mihomoBin !== undefined ? options.mihomoBin : (process.env.MIHOMO_BIN || '');
+  const mrsValidator = options.mrsValidator;
   const repositories = options.repositories !== undefined ? options.repositories : MONITORED_REPOSITORIES;
   assert(typeof fetchImpl === 'function', 'Node.js fetch is unavailable');
 
@@ -386,7 +428,7 @@ async function checkExternalDependencies(options = {}) {
       const perKindRecords = [];
       for (const kind of job.kinds) {
         try {
-          validateDependency(kind, job.url, content);
+          validateDependency(kind, job.url, content, { mihomoBin, mrsValidator });
           perKindRecords.push({ kind, url: job.url, bytes, sha256, ok: true });
         } catch (error) {
           perKindRecords.push({ kind, url: job.url, ok: false, error: 'validation failed for ' + job.url + ': ' + error.message });
@@ -450,5 +492,6 @@ module.exports = {
   extractDependencies,
   extractSiriLlmDependencies,
   runWithConcurrency,
-  validateDependency
+  validateDependency,
+  validateMrsWithMihomo
 };
