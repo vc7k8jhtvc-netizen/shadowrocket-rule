@@ -717,7 +717,9 @@ async function runSuite(eol, semaphore) {
       fs.rmSync(untrackedLeak);
       const p12Leak = path.join(ws.temp, 'cert.p12');
       fs.writeFileSync(p12Leak, Buffer.from([0x30, 0x82, 0x01, 0x00]));
+      execFileSync('git', ['-C', ws.temp, 'add', '-f', 'cert.p12'], { stdio: ['ignore', 'pipe', 'pipe'] });
       await check(ws, 'check-sensitive-data.js', [], 1, 'binary key/CA container');
+      execFileSync('git', ['-C', ws.temp, 'rm', '--cached', '--force', 'cert.p12'], { stdio: ['ignore', 'pipe', 'pipe'] });
       fs.rmSync(p12Leak);
       const largeLeak = path.join(ws.temp, 'large-leak.txt');
       fs.writeFileSync(largeLeak, syntheticToken + '\n' + 'x'.repeat(4 * 1024 * 1024));
